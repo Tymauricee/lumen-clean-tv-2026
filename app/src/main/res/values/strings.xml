@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumen</string>
+    <string name="dream_name">Lumen Showcase</string>
+    <string name="section_favorites">Favoriten</string>
+    <string name="section_apps">Alle Apps</string>
+    <string name="no_inputs">Kein HDMI-Eingang gefunden</string>
+    <string name="launch_failed">App konnte nicht gestartet werden</string>
+    <string name="fav_added">%1$s zu Favoriten hinzugefügt</string>
+    <string name="fav_removed">%1$s aus Favoriten entfernt</string>
+</resources>

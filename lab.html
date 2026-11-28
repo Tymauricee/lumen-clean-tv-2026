@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Lumen Scene Lab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: absolute; left: 0; top: 0; width: 100vw; height: 56.25vw; }
+  #info { position: fixed; left: 12px; bottom: 10px; font: 13px system-ui; color: #fff9; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<div id="info"></div>
+<script>
+// Mirrors SceneRenderer.kt: same shaders, same passes, same uniforms.
+const W = 1920, H = 1080;
+const q = new URLSearchParams(location.search);
+const gl = document.getElementById('c').getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const SRC = {};
+const files = ['common.glsl', 'quad.vert', 'classic.frag', 'aurora.frag', 'composite.frag', 'stars.vert', 'stars.frag', 'galaxy.vert', 'galaxy.frag', 'tonemap.frag'];
+const HEADER = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+
+function compile(type, src, name) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, SRC[vs], vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, HEADER + SRC['common.glsl'] + '\n' + SRC[fs], fs));
+  gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aId');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(vs + '+' + fs + ': ' + gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+
+let P, quad, ids, fbo, tex, fw, fh, noiseTex, hdr = null;
+const SCALE = +(q.get('scale') || .5);
+async function init() {
+  for (const f of files) SRC[f] = await (await fetch('app/src/main/assets/shaders/' + f + '?' + Date.now())).text();
+  P = {
+    classic: program('quad.vert', 'classic.frag'),
+    aurora: program('quad.vert', 'aurora.frag'),
+    composite: program('quad.vert', 'composite.frag'),
+    stars: program('stars.vert', 'stars.frag'),
+    galaxy: program('galaxy.vert', 'galaxy.frag'),
+    tonemap: program('quad.vert', 'tonemap.frag'),
+  };
+  quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  ids = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ids);
+  const a = new Float32Array(30000); for (let i = 0; i < a.length; i++) a[i] = i;
+  gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
+  fw = Math.round(W * SCALE); fh = Math.round(H * SCALE);
+  tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // same 256x256 random table as SceneRenderer.makeNoise()
+  const nd = new Uint8Array(256 * 256); let x = 0x2545F491 | 0;
+  for (let i = 0; i < nd.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; nd[i] = x & 0xFF; }
+  noiseTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 256, 256, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, nd);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.activeTexture(gl.TEXTURE0);
+  fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  // galaxy light buffer in 16-bit float, like SceneRenderer (falls back to direct drawing)
+  const hf = gl.getExtension('OES_texture_half_float'); gl.getExtension('EXT_color_buffer_half_float');
+  if (hf) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, hf.HALF_FLOAT_OES, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) hdr = { t, f };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+}
+
+function common(u, t) {
+  gl.uniform1f(u.uTime, t); gl.uniform1f(u.uFade, 1); gl.uniform1f(u.uUi, ui);
+  gl.uniform2f(u.uScreen, W, H);
+  gl.uniform4f(u.uGlass0, glassRect[0], glassRect[1], glassRect[2], glassRect[3]);
+  gl.uniform4f(u.uGlass1, 0, 0, 0, 0); gl.uniform2f(u.uGlassR, 44, 0);
+  gl.uniform1f(u.uGlassOn, ui ? 1 : 0);
+}
+function drawQuad() { gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disableVertexAttribArray(0); }
+function drawPoints(n) { gl.bindBuffer(gl.ARRAY_BUFFER, ids); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.POINTS, 0, n); gl.disableVertexAttribArray(1); }
+
+const sceneName = q.get('scene') || 'silk';
+const ui = +(q.get('ui') || 0);
+const glassRect = ui ? [1920 - 96 - 634, 1080 - 52 - 88, 1920 - 96, 1080 - 52] : [0, 0, 0, 0];
+const tint = [.30 * .8, .22 * .8, .85 * .8];
+const KIND = { silk: ['classic', 0], cosmos: ['classic', 1], dusk: ['classic', 2], aurora: ['aurora', 0], galaxy: ['galaxy', 0] };
+
+function frame(t) {
+  const [kind, id] = KIND[sceneName];
+  if (kind === 'galaxy') {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hdr ? hdr.f : null); gl.viewport(0, 0, W, H);
+    gl.clearColor(.002, .002, .006, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    const g = P.galaxy; gl.useProgram(g.p); common(g.u, t);
+    gl.uniform4f(g.u.uCam, .4 + t * .016, .42 + .12 * Math.sin(t * .019), 1.6 + .25 * Math.sin(t * .011 + 1), 1.55);
+    gl.uniform3f(g.u.uView, ui ? .28 : 0, ui ? .12 : .04, .18 + .05 * Math.sin(t * .01));
+    gl.uniform1f(g.u.uGain, 1); gl.uniform1f(g.u.uPointScale, 1);
+    gl.enable(gl.BLEND);
+    const pass = (k, n, dust) => { gl.uniform1f(g.u.uKind, k); if (dust) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE); drawPoints(n); };
+    pass(3, 1500); pass(4, 800); pass(0, 22000); pass(1, 1300, true); pass(2, 800);
+    gl.disable(gl.BLEND);
+    if (hdr && !q.has('raw')) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const tm = P.tonemap; gl.useProgram(tm.p); common(tm.u, t);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.uniform1i(tm.u.uNoise, 1);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, hdr.t); gl.uniform1i(tm.u.uHdr, 0);
+      gl.uniform1f(tm.u.uExposure, +(q.get('exposure') || 1.1));
+      drawQuad();
+    }
+    return;
+  }
+  // 1) scene into the low-res buffer
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, fw, fh);
+  const s = kind === 'classic' ? P.classic : P.aurora;
+  gl.useProgram(s.p); common(s.u, t);
+  gl.uniform2f(s.u.uRes, fw, fh); gl.uniform3fv(s.u.uTint, tint); gl.uniform2f(s.u.uCam, 0, 0);
+  gl.uniform4f(s.u.uRipple, .5, .5, 9, 0);
+  gl.uniform1f(s.u.uSceneA, id); gl.uniform1f(s.u.uSceneB, id); gl.uniform1f(s.u.uMix, 1);
+  const sun = +(q.get('sun') || -.6);
+  gl.uniform1f(s.u.uSun, sun); gl.uniform1f(s.u.uSunX, .62); gl.uniform1f(s.u.uMoon, +(q.get('moon') || 2.2));
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.uniform1i(s.u.uNoise, 1); gl.activeTexture(gl.TEXTURE0);
+  drawQuad();
+  // 2) upscale, glass, grade
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+  const c = P.composite; gl.useProgram(c.p); common(c.u, t);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(c.u.uScene, 0); gl.uniform1i(c.u.uNoise, 1);
+  gl.uniform2f(c.u.uSceneTexel, 1 / fw, 1 / fh); gl.uniform1f(c.u.uGain, 1);
+  drawQuad();
+  // 3) stars on top, hidden by the scene's alpha
+  const starGain = id === 0 && kind === 'classic' ? 0 : 1;
+  if (starGain > 0) {
+    const st = P.stars; gl.useProgram(st.p); common(st.u, t);
+    gl.uniform2f(st.u.uCam, 0, 0); gl.uniform1f(st.u.uCount, kind === 'classic' && id === 1 ? 1500 : 1000);
+    gl.uniform1f(st.u.uSpikes, kind === 'classic' && id === 1 ? 1 : 0); gl.uniform1f(st.u.uGain, starGain);
+    gl.uniform1i(st.u.uScene, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); drawPoints(1500); gl.disable(gl.BLEND);
+  }
+}
+
+let frames = 0, last = performance.now(), fps = 0;
+const T0 = +(q.get('t') || 20), start = performance.now();
+function loop(now) {
+  const t = T0 + (q.has('freeze') ? 0 : (now - start) / 1000);
+  frame(t);
+  frames++; if (now - last > 1000) { fps = frames * 1000 / (now - last); frames = 0; last = now; }
+  document.getElementById('info').textContent = `${sceneName} · t=${t.toFixed(1)} · ${fps.toFixed(0)} fps · buffer ${fw}x${fh}`;
+  requestAnimationFrame(loop);
+}
+init().then(() => requestAnimationFrame(loop)).catch(e => { document.getElementById('info').textContent = e.message; console.error(e); });
+</script>
+</body>
+</html>

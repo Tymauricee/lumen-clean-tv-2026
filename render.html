@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Lumen 4K Renderer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 14px system-ui; }
+  #info { position: fixed; left: 12px; bottom: 10px; color: #fffc; }
+</style>
+</head>
+<body>
+<canvas id="c" width="64" height="36"></canvas>
+<div id="info">bereit</div>
+<script>
+// Offline renderer: the same shaders and passes as SceneRenderer.kt, but every
+// frame is rendered at an exact time, in full 3840x2160, with far more stars
+// than the projector could draw live. Each finished frame is converted to
+// YUV 4:2:0 on the GPU and sent over one WebSocket to tools/render_server.py,
+// which pipes it into ffmpeg (x265, 10 bit). The finished frame stays in 16-bit
+// float and is packed as real 10-bit samples, so the soft gradients of the sky
+// never pass through 8 bits (add &8bit to compare with the old path).
+//
+//   render.html?scene=galaxy&seconds=150            full clip
+//   render.html?scene=galaxy&seconds=150&from=1500&to=3000&name=galaxy-4k60.seg1
+//                                                    one part of it (frames are exact,
+//                                                    so parts join seamlessly)
+//   render.html?scene=aurora&t=40&png=aurora-test    one test frame as PNG
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 3840), H = +(q.get('h') || 2160), FPS = +(q.get('fps') || 60);
+const SCENE = q.get('scene') || 'galaxy';
+const gl = document.getElementById('c').getContext('webgl', { antialias: false, alpha: false });
+const info = document.getElementById('info');
+const HEADER = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+const SRC = {};
+let TEN = false;          // 10-bit output (needs half-float textures that can be filtered and rendered to)
+let FS_HEAD = HEADER;
+
+// More detail than the live version: the PC has the time the projector does not.
+const GALAXY = { bg: 6000, haze: 4000, stars: 120000, dust: 5000, hii: 3200, points: .68 };
+const STAR_GAIN = Math.pow(22000 / GALAXY.stars, .5);
+const MAX_IDS = 130000;
+
+// RGB -> YUV 4:2:0 (BT.709, limited range). Both packers lay the three planes out
+// so that one readPixels returns them back to back, top row first.
+const PACK10 = `precision highp float;
+uniform sampler2D uImg; uniform vec2 uSize;
+vec3 at(vec2 px) { return texture2D(uImg, px / uSize).rgb; }
+float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+float Y(vec3 c) { return 64. + 876. * clamp(luma(c), 0., 1.); }
+float U(vec3 c) { return 512. + 896. * clamp((c.b - luma(c)) / 1.8556, -.5, .5); }
+float V(vec3 c) { return 512. + 896. * clamp((c.r - luma(c)) / 1.5748, -.5, .5); }
+// two 10-bit samples as little-endian 16-bit words in one RGBA8 texel (yuv420p10le)
+vec4 pack2(float a, float b) {
+  a = floor(a + .5); b = floor(b + .5);
+  return vec4(mod(a, 256.), floor(a / 256.), mod(b, 256.), floor(b / 256.)) / 255.;
+}
+void main() {
+  float w = uSize.x, h = uSize.y;
+  vec2 f = floor(gl_FragCoord.xy);
+  if (f.y < h) {                          // luma: W/2 texels per row, 2 samples each
+    float gy = h - f.y - .5, x = f.x * 2.;
+    gl_FragColor = pack2(Y(at(vec2(x + .5, gy))), Y(at(vec2(x + 1.5, gy))));
+  } else {                                // chroma: one texel row holds two rows of W/2 samples
+    float r = f.y - h;
+    bool isV = r >= h / 4.;
+    if (isV) r -= h / 4.;
+    float hw = w / 4.;                    // texels per chroma row
+    float cr = r * 2. + (f.x >= hw ? 1. : 0.);
+    float cx = mod(f.x, hw) * 2.;
+    float gy = h - 1. - 2. * cr;          // between the two image rows: the bilinear filter averages 2x2 pixels
+    vec3 a = at(vec2(2. * cx + 1., gy)), b = at(vec2(2. * cx + 3., gy));
+    gl_FragColor = isV ? pack2(V(a), V(b)) : pack2(U(a), U(b));
+  }
+}`;
+const COPY = `precision highp float;
+uniform sampler2D uImg; uniform vec2 uSize;
+void main() { gl_FragColor = vec4(texture2D(uImg, gl_FragCoord.xy / uSize).rgb, 1.); }`;
+
+// The 8-bit packer: 4 samples per texel.
+const PACK = `precision highp float;
+uniform sampler2D uImg; uniform vec2 uSize;
+vec3 at(vec2 px) { return texture2D(uImg, px / uSize).rgb; }
+float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+float Y(vec3 c) { return (16. + 219. * luma(c)) / 255.; }
+float U(vec3 c) { return (128. + 224. * (c.b - luma(c)) / 1.8556) / 255.; }
+float V(vec3 c) { return (128. + 224. * (c.r - luma(c)) / 1.5748) / 255.; }
+void main() {
+  float w = uSize.x, h = uSize.y;
+  vec2 f = floor(gl_FragCoord.xy);
+  if (f.y < h) {
+    float gy = h - f.y - .5, x = f.x * 4.;
+    gl_FragColor = vec4(Y(at(vec2(x + .5, gy))), Y(at(vec2(x + 1.5, gy))), Y(at(vec2(x + 2.5, gy))), Y(at(vec2(x + 3.5, gy))));
+  } else {
+    float r = f.y - h;
+    bool isV = r >= h / 4.;
+    if (isV) r -= h / 4.;
+    float hw = w / 8.;                         // texels per half row of a chroma plane
+    float cr = r * 2. + (f.x >= hw ? 1. : 0.);
+    float cx = mod(f.x, hw) * 4.;
+    float gy = h - 1. - 2. * cr;               // between the two image rows: the bilinear filter averages 2x2 pixels
+    vec3 a = at(vec2(2. * cx + 1., gy)), b = at(vec2(2. * cx + 3., gy)), c = at(vec2(2. * cx + 5., gy)), d = at(vec2(2. * cx + 7., gy));
+    gl_FragColor = isV ? vec4(V(a), V(b), V(c), V(d)) : vec4(U(a), U(b), U(c), U(d));
+  }
+}`;
+
+function compile(type, src, name) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ': ' + gl.getShaderInfoLog(s));
+  return s;
+}
+function link(vsSrc, fsSrc, name) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc, name));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc, name));
+  gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aId');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ': ' + gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+const program = (vs, fs) => link(SRC[vs], FS_HEAD + SRC['common.glsl'] + '\n' + SRC[fs], vs + '+' + fs);
+
+function target(w, h, filter, type = gl.UNSIGNED_BYTE) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { t, f, w, h };
+}
+
+let P, quad, ids, noiseTex, sceneT, finalT, packT, shotT, yuv, hdrT = null;
+async function init() {
+  for (const f of ['common.glsl', 'quad.vert', 'aurora.frag', 'composite.frag', 'stars.vert', 'stars.frag', 'galaxy.vert', 'galaxy.frag', 'tonemap.frag'])
+    SRC[f] = await (await fetch('app/src/main/assets/shaders/' + f + '?' + Date.now())).text();
+  const hf = gl.getExtension('OES_texture_half_float');
+  const hfTarget = gl.getExtension('EXT_color_buffer_half_float');
+  const hfLinear = gl.getExtension('OES_texture_half_float_linear');
+  TEN = !!(hf && hfTarget && hfLinear) && !q.has('8bit');
+  if (TEN) FS_HEAD = '#define DITHER_STEP (1. / 1023.)\n' + HEADER;
+  P = {
+    aurora: program('quad.vert', 'aurora.frag'),
+    composite: program('quad.vert', 'composite.frag'),
+    stars: program('stars.vert', 'stars.frag'),
+    galaxy: program('galaxy.vert', 'galaxy.frag'),
+    tonemap: program('quad.vert', 'tonemap.frag'),
+    pack: link(SRC['quad.vert'], TEN ? PACK10 : PACK, 'pack'),
+    copy: link(SRC['quad.vert'], COPY, 'copy'),
+  };
+  quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  ids = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ids);
+  const a = new Float32Array(MAX_IDS); for (let i = 0; i < a.length; i++) a[i] = i;
+  gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
+  // same random table as SceneRenderer.makeNoise()
+  const nd = new Uint8Array(256 * 256); let x = 0x2545F491 | 0;
+  for (let i = 0; i < nd.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; nd[i] = x & 0xFF; }
+  noiseTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 256, 256, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, nd);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.activeTexture(gl.TEXTURE0);
+  sceneT = target(W, H, gl.LINEAR);          // aurora scene buffer (full 4K offline)
+  finalT = target(W, H, gl.LINEAR, TEN ? hf.HALF_FLOAT_OES : gl.UNSIGNED_BYTE);   // the finished frame
+  packT = target(TEN ? W / 2 : W / 4, H * 3 / 2, gl.NEAREST);
+  shotT = target(W, H, gl.NEAREST);          // 8-bit copy for test PNGs
+  yuv = new Uint8Array(W * H * (TEN ? 3 : 1.5));
+  // the galaxy sums its light in 16-bit float and is tone-mapped afterwards
+  if (hf) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, hf.HALF_FLOAT_OES, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) hdrT = { t, f, w: W, h: H };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  if (!hdrT) throw new Error('16-Bit-Float-Puffer nicht verfügbar');
+}
+
+function common(u, t, fade) {
+  gl.uniform1f(u.uTime, t); gl.uniform1f(u.uFade, fade); gl.uniform1f(u.uUi, 0);
+  gl.uniform2f(u.uScreen, W, H);
+  gl.uniform4f(u.uGlass0, 0, 0, 0, 0); gl.uniform4f(u.uGlass1, 0, 0, 0, 0); gl.uniform2f(u.uGlassR, 0, 0);
+  gl.uniform1f(u.uGlassOn, 0);
+}
+function drawQuad() { gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disableVertexAttribArray(0); }
+function drawPoints(n) { gl.bindBuffer(gl.ARRAY_BUFFER, ids); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.POINTS, 0, n); gl.disableVertexAttribArray(1); }
+const smooth = x => x * x * (3 - 2 * x);
+const bind = tg => { gl.bindFramebuffer(gl.FRAMEBUFFER, tg.f); gl.viewport(0, 0, tg.w, tg.h); };
+
+function galaxy(t, fade) {
+  bind(hdrT);
+  gl.clearColor(.002, .002, .006, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  const g = P.galaxy; gl.useProgram(g.p); common(g.u, t, 1);
+  gl.uniform4f(g.u.uCam, .4 + t * .016, .42 + .12 * Math.sin(t * .019), 1.6 + .25 * Math.sin(t * .011 + 1), 1.55);
+  gl.uniform3f(g.u.uView, 0, .04, .18 + .05 * Math.sin(t * .01));
+  gl.uniform1f(g.u.uPointScale, GALAXY.points);
+  gl.enable(gl.BLEND);
+  const pass = (k, n, gain, dust) => {
+    gl.uniform1f(g.u.uKind, k); gl.uniform1f(g.u.uGain, gain);
+    if (dust) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE);
+    drawPoints(n);
+  };
+  pass(3, GALAXY.bg, .8, false);
+  pass(4, GALAXY.haze, Math.pow(800 / GALAXY.haze, .8) * 2.1, false);   // luminous gas between the stars
+  pass(0, GALAXY.stars, STAR_GAIN, false);
+  pass(1, GALAXY.dust, 1, true);
+  pass(2, GALAXY.hii, Math.pow(800 / GALAXY.hii, .7), false);
+  gl.disable(gl.BLEND);
+  // tone-map the summed light into the finished frame
+  bind(finalT);
+  const tm = P.tonemap; gl.useProgram(tm.p); common(tm.u, t, fade);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.uniform1i(tm.u.uNoise, 1);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, hdrT.t); gl.uniform1i(tm.u.uHdr, 0);
+  gl.uniform1f(tm.u.uExposure, 1.1);
+  drawQuad();
+}
+
+function aurora(t, fade, seconds) {
+  // a slow, cinematic pan across the lake
+  const pan = -.6 + 1.2 * smooth(Math.min(1, t / seconds));
+  bind(sceneT);
+  const s = P.aurora; gl.useProgram(s.p); common(s.u, t, fade);
+  gl.uniform2f(s.u.uRes, W, H); gl.uniform2f(s.u.uCam, pan, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, noiseTex); gl.uniform1i(s.u.uNoise, 1); gl.activeTexture(gl.TEXTURE0);
+  drawQuad();
+  bind(finalT);
+  const c = P.composite; gl.useProgram(c.p); common(c.u, t, fade);
+  gl.bindTexture(gl.TEXTURE_2D, sceneT.t); gl.uniform1i(c.u.uScene, 0); gl.uniform1i(c.u.uNoise, 1);
+  gl.uniform2f(c.u.uSceneTexel, 1 / W, 1 / H); gl.uniform1f(c.u.uGain, 1.04);
+  drawQuad();
+  const st = P.stars; gl.useProgram(st.p); common(st.u, t, fade);
+  gl.uniform2f(st.u.uCam, pan, 0); gl.uniform1f(st.u.uCount, 2600); gl.uniform1f(st.u.uSpikes, 0);
+  gl.uniform1f(st.u.uGain, .85); gl.uniform1i(st.u.uScene, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); drawPoints(2600); gl.disable(gl.BLEND);
+}
+
+function frame(t, seconds) {
+  // the clip starts from black and ends in black, so the showcase cuts are invisible
+  const fade = Math.max(0, Math.min(1, t / 2.5, (seconds - t) / 2.5));
+  if (SCENE === 'galaxy') galaxy(t, fade); else aurora(t, fade, seconds);
+}
+
+function packYuv() {
+  bind(packT);
+  const p = P.pack; gl.useProgram(p.p);
+  gl.bindTexture(gl.TEXTURE_2D, finalT.t); gl.uniform1i(p.u.uImg, 0); gl.uniform2f(p.u.uSize, W, H);
+  drawQuad();
+  gl.readPixels(0, 0, TEN ? W / 2 : W / 4, H * 3 / 2, gl.RGBA, gl.UNSIGNED_BYTE, yuv);
+  return yuv;
+}
+
+async function run() {
+  await init();
+  if (q.has('png')) {                       // one test frame as PNG
+    const t = +(q.get('t') || 30), seconds = +(q.get('seconds') || 150);
+    frame(t, seconds);
+    bind(shotT);
+    const cp = P.copy; gl.useProgram(cp.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, finalT.t); gl.uniform1i(cp.u.uImg, 0); gl.uniform2f(cp.u.uSize, W, H);
+    drawQuad();
+    const rgba = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    const r = await fetch(`/png?name=${q.get('png')}&w=${W}&h=${H}`, { method: 'POST', body: rgba }).then(x => x.json());
+    info.textContent = 'PNG ' + (r.ok ? 'gespeichert' : 'Fehler');
+    return;
+  }
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
+  // the server answers every message in order: one queue of waiting senders, so a log line sent
+  // from an error handler can never take the answer meant for the frame loop
+  const waiting = [];
+  ws.onmessage = e => { const w = waiting.shift(); if (w) w(e.data); };
+  const send = data => new Promise(ok => { waiting.push(ok); ws.send(data); });
+  const log = text => send(JSON.stringify({ cmd: 'log', text }));
+  window.onerror = (m) => { log('Fehler: ' + m); };
+  gl.canvas.addEventListener('webglcontextlost', () => log('WebGL-Kontext verloren'));
+
+  const seconds = +(q.get('seconds') || 150), frames = Math.round(seconds * FPS);
+  const from = Math.max(0, +(q.get('from') || 0)), to = Math.min(frames, +(q.get('to') || frames));
+  const name = q.get('name') || `${SCENE}-4k60`;
+  await send(JSON.stringify({ cmd: 'start', name, w: W, h: H, fps: FPS, frames: to - from, fmt: TEN ? 'yuv420p10le' : 'yuv420p' }));
+  await log(TEN ? '10-Bit-Ausgabe' : '8-Bit-Ausgabe');
+  const t0 = performance.now();
+  let tRender = 0, tSend = 0;
+  for (let f = from; f < to; f++) {
+    const a = performance.now();
+    frame(f / FPS, seconds);
+    const data = packYuv();
+    const b = performance.now();
+    await send(data);
+    tRender += b - a; tSend += performance.now() - b;
+    if ((f - from) % 300 === 299) {
+      await log(`Bild ${f + 1}: Rendern+Auslesen ${(tRender / 300).toFixed(0)} ms, Senden+Kodieren ${(tSend / 300).toFixed(0)} ms pro Bild`);
+      tRender = tSend = 0;
+    }
+    if (f % 30 === 0) {
+      const rate = (f - from + 1) / ((performance.now() - t0) / 1000);
+      info.textContent = `${name}: Bild ${f + 1} von ${frames} · ${rate.toFixed(1)} Bilder/s`;
+      document.title = `${Math.round(100 * f / frames)} % – ${name}`;
+    }
+  }
+  const r = JSON.parse(await send(JSON.stringify({ cmd: 'done' })));
+  info.textContent = `${name}: fertig, ${(r.bytes / 1e6).toFixed(0)} MB`;
+  document.title = `fertig – ${name}`;
+  ws.close();
+}
+run().catch(e => { info.textContent = 'Fehler: ' + (e.message || e); console.error(e); });
+</script>
+</body>
+</html>

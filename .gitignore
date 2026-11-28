@@ -1,0 +1,31 @@
+# Build output
+build/
+.gradle/
+captures/
+*.apk
+*.aab
+
+# Machine-specific (contains the path of the local Android SDK)
+local.properties
+
+# Signing keys never belong in the repository
+*.jks
+*.keystore
+keystore.properties
+
+# What install.ps1 remembers about one projector
+stock-launcher.txt
+stock-screensaver.txt
+
+# Rendered videos and test frames (hundreds of MB; publish them as release assets instead)
+renders/
+
+# Editors and tools
+.idea/
+*.iml
+.vscode/
+.claude/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
