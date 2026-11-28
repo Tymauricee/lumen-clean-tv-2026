@@ -3,12 +3,14 @@ package app.lumen.launcher
 import android.content.Context
 
 /** Live scenes. CLASSIC scenes share one shader and can cross-fade into each other. */
-enum class Scene(val title: String, val kind: Kind, val classicId: Int = 0) {
-    SILK("Silk", Kind.CLASSIC, 0),
-    COSMOS("Kosmos", Kind.CLASSIC, 1),
-    DUSK("Tageszeit", Kind.CLASSIC, 2),
-    AURORA("Polarlicht", Kind.AURORA),
-    GALAXY("Galaxie", Kind.GALAXY);
+enum class Scene(private val de: String, private val en: String, val kind: Kind, val classicId: Int = 0) {
+    SILK("Silk", "Silk", Kind.CLASSIC, 0),
+    COSMOS("Kosmos", "Cosmos", Kind.CLASSIC, 1),
+    DUSK("Tageszeit", "Time of day", Kind.CLASSIC, 2),
+    AURORA("Polarlicht", "Aurora", Kind.AURORA),
+    GALAXY("Galaxie", "Galaxy", Kind.GALAXY);
+
+    val title: String get() = tr(de, en)
 
     enum class Kind { CLASSIC, AURORA, GALAXY }
 }
@@ -20,6 +22,11 @@ class Prefs(context: Context) {
     var homeScene: Scene
         get() = Scene.values().getOrElse(p.getInt("homeScene", 0)) { Scene.SILK }
         set(v) = p.edit().putInt("homeScene", v.ordinal).apply()
+
+    /** AUTO follows the system language. */
+    var language: Language
+        get() = Language.values().firstOrNull { it.name == p.getString("language", null) } ?: Language.AUTO
+        set(v) = p.edit().putString("language", v.name).apply()
 
     /** Minutes without input before the showcase starts. 0 = never. */
     var standbyMinutes: Int
@@ -97,4 +104,9 @@ class Prefs(context: Context) {
     var placeState: String
         get() = p.getString("placeState", "").orEmpty()
         set(v) = p.edit().putString("placeState", v).apply()
+
+    /** Country of the weather place as an ISO code (DE, US, ...), empty if unknown. */
+    var placeCountry: String
+        get() = p.getString("placeCountry", "").orEmpty()
+        set(v) = p.edit().putString("placeCountry", v).apply()
 }

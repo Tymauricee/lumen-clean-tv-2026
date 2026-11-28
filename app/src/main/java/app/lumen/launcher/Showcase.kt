@@ -28,8 +28,6 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
@@ -53,10 +51,18 @@ object RenderedClips {
         val dir = File(context.getExternalFilesDir(null) ?: return emptyMap(), "rendered")
         val out = HashMap<Scene, Clip>()
         File(dir, "galaxy-4k60.mp4").takeIf { it.exists() }?.let {
-            out[Scene.GALAXY] = Clip("r-galaxy", "Galaxie", "120.000 Sterne · in 3840×2160 aus Lumens eigener Simulation vorgerendert", "", null, Uri.fromFile(it), "4K · 60 fps")
+            out[Scene.GALAXY] = Clip(
+                "r-galaxy", Scene.GALAXY.title,
+                tr("120.000 Sterne · in 3840×2160 aus Lumens eigener Simulation vorgerendert", "120,000 stars · pre-rendered in 3840×2160 from Lumen's own simulation"),
+                "", null, Uri.fromFile(it), "4K · 60 fps",
+            )
         }
         File(dir, "aurora-4k60.mp4").takeIf { it.exists() }?.let {
-            out[Scene.AURORA] = Clip("r-aurora", "Polarlicht", "In 3840×2160 aus Lumens eigener Simulation vorgerendert", "", null, Uri.fromFile(it), "4K · 60 fps")
+            out[Scene.AURORA] = Clip(
+                "r-aurora", Scene.AURORA.title,
+                tr("In 3840×2160 aus Lumens eigener Simulation vorgerendert", "Pre-rendered in 3840×2160 from Lumen's own simulation"),
+                "", null, Uri.fromFile(it), "4K · 60 fps",
+            )
         }
         return out
     }
@@ -71,19 +77,45 @@ object RenderedClips {
 object SpaceClips {
     private const val WEBB = "https://cdn.esawebb.org/archives/videos/ultra_hd/"
     private const val HUBBLE = "https://cdn.esahubble.org/archives/videos/ultra_hd/"
-    private const val JWST = "James-Webb-Weltraumteleskop"
-    private const val HST = "Hubble-Weltraumteleskop"
+    private val JWST get() = tr("James-Webb-Weltraumteleskop", "James Webb Space Telescope")
+    private val HST get() = tr("Hubble-Weltraumteleskop", "Hubble Space Telescope")
 
-    val ALL = listOf(
-        Clip("weic2417a", "Krebsnebel", "Überrest einer Supernova · $JWST", "NASA, ESA, CSA, STScI, T. Temim (Princeton University)", WEBB + "weic2417a.mp4"),
-        Clip("weic2518a", "Pismis 24", "Sternentstehung im Hummernebel · $JWST", "NASA, ESA, CSA, and STScI, N. Bartmann (ESA/Webb)", WEBB + "weic2518a.mp4"),
-        Clip("weic2315a", "Orionnebel", "Die Orion Bar · $JWST", "ESA/Webb, NASA, CSA, M. Zamani (ESA/Webb), N. Bartmann (ESA/Webb), O. Berné and the PDRs4All ERS Team", WEBB + "weic2315a.mp4"),
-        Clip("potm2512a", "Westerlund 2", "Junger Sternhaufen · $JWST", "ESA/Webb, NASA & CSA, V. Almendros-Abad, M. Guarcello, K. Monsch, the EWOCS team, N. Bartmann (ESA/Webb)", WEBB + "potm2512a.mp4"),
-        Clip("potm2303a", "Kosmisches Seepferdchen", "Licht, gekrümmt von einer Gravitationslinse · $JWST", "ESA/Webb, NASA & CSA, J. Rigby", WEBB + "potm2303a.mp4"),
-        Clip("weic2328a", "Sagittarius C", "Im Zentrum der Milchstraße · $JWST", "NASA, ESA, CSA, STScI, S. Crowe (UVA), N. Bartmann (ESA/Webb).", WEBB + "weic2328a.mp4"),
-        Clip("heic1712a", "NGC 1512 und NGC 1510", "Zwei Galaxien im Tanz · $HST", "ESA/Hubble, Digitized Sky Survey, Nick Risinger (skysurvey.org)", HUBBLE + "heic1712a.mp4"),
-        Clip("heic1711b", "Abell 370", "Galaxienhaufen und gekrümmtes Licht · $HST", "ESA/Hubble", HUBBLE + "heic1711b.mp4"),
-    )
+    /** Built on each use, so the titles follow the language. */
+    val ALL: List<Clip>
+        get() = listOf(
+            Clip(
+                "weic2417a", tr("Krebsnebel", "Crab Nebula"), tr("Überrest einer Supernova", "What is left of a supernova") + " · $JWST",
+                "NASA, ESA, CSA, STScI, T. Temim (Princeton University)", WEBB + "weic2417a.mp4",
+            ),
+            Clip(
+                "weic2518a", "Pismis 24", tr("Sternentstehung im Hummernebel", "Stars forming in the Lobster Nebula") + " · $JWST",
+                "NASA, ESA, CSA, and STScI, N. Bartmann (ESA/Webb)", WEBB + "weic2518a.mp4",
+            ),
+            Clip(
+                "weic2315a", tr("Orionnebel", "Orion Nebula"), tr("Die Orion Bar", "The Orion Bar") + " · $JWST",
+                "ESA/Webb, NASA, CSA, M. Zamani (ESA/Webb), N. Bartmann (ESA/Webb), O. Berné and the PDRs4All ERS Team", WEBB + "weic2315a.mp4",
+            ),
+            Clip(
+                "potm2512a", "Westerlund 2", tr("Junger Sternhaufen", "A young star cluster") + " · $JWST",
+                "ESA/Webb, NASA & CSA, V. Almendros-Abad, M. Guarcello, K. Monsch, the EWOCS team, N. Bartmann (ESA/Webb)", WEBB + "potm2512a.mp4",
+            ),
+            Clip(
+                "potm2303a", tr("Kosmisches Seepferdchen", "Cosmic Seahorse"), tr("Licht, gekrümmt von einer Gravitationslinse", "Light bent by a gravitational lens") + " · $JWST",
+                "ESA/Webb, NASA & CSA, J. Rigby", WEBB + "potm2303a.mp4",
+            ),
+            Clip(
+                "weic2328a", "Sagittarius C", tr("Im Zentrum der Milchstraße", "At the center of the Milky Way") + " · $JWST",
+                "NASA, ESA, CSA, STScI, S. Crowe (UVA), N. Bartmann (ESA/Webb).", WEBB + "weic2328a.mp4",
+            ),
+            Clip(
+                "heic1712a", tr("NGC 1512 und NGC 1510", "NGC 1512 and NGC 1510"), tr("Zwei Galaxien im Tanz", "Two galaxies in a dance") + " · $HST",
+                "ESA/Hubble, Digitized Sky Survey, Nick Risinger (skysurvey.org)", HUBBLE + "heic1712a.mp4",
+            ),
+            Clip(
+                "heic1711b", "Abell 370", tr("Galaxienhaufen und gekrümmtes Licht", "A galaxy cluster and bent light") + " · $HST",
+                "ESA/Hubble", HUBBLE + "heic1711b.mp4",
+            ),
+        )
 }
 
 /**
@@ -202,7 +234,7 @@ object OwnClips {
                     while (c.moveToNext()) {
                         val id = c.getLong(0)
                         val name = c.getString(1).orEmpty().substringBeforeLast('.')
-                        out += Clip("own$id", name, "Eigenes Video", "", null, ContentUris.withAppendedId(base, id))
+                        out += Clip("own$id", name, tr("Eigenes Video", "Your video"), "", null, ContentUris.withAppendedId(base, id))
                     }
                 }
             }
@@ -425,11 +457,11 @@ class ShowcaseOverlay(context: Context) : FrameLayout(context) {
 
     fun tick(now: LocalDateTime, w: Weather?, animate: Boolean) {
         clock.setTime("%02d:%02d".format(now.hour, now.minute), animate)
-        date.text = now.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY))
+        date.text = Lang.dateLine(now)
         if (w != null) {
             weatherRow.visibility = VISIBLE
             wIcon.kind = WeatherIconView.kindFor(w.now.code, w.now.isDay)
-            wText.text = "${w.now.temp.roundToInt()}°  ${Weather.describe(w.now.code, w.now.isDay)}"
+            wText.text = "${Weather.deg(w.now.temp)}  ${Weather.describe(w.now.code, w.now.isDay)}"
         } else {
             weatherRow.visibility = GONE
         }
@@ -543,7 +575,7 @@ class Showcase(
                 renderer.fadeSeconds = 1.2f
                 renderer.fade = 0f
                 video.play(a.clips, onClip = { c ->
-                    val kicker = c.kicker ?: if (c.url != null) "4K · echte Aufnahme" else "Eigenes Video"
+                    val kicker = c.kicker ?: if (c.url != null) tr("4K · echte Aufnahme", "4K · real footage") else tr("Eigenes Video", "Your video")
                     overlay.caption(kicker, c.title, c.subtitle, c.credit)
                 }, onDone = { started ->
                     failedActs = if (started == 0) failedActs + 1 else 0
@@ -568,11 +600,20 @@ class Showcase(
     private fun caption(s: Scene): Triple<String, String, String> {
         val moon = (Sky.moonLight(System.currentTimeMillis()) * 100).roundToInt()
         return when (s) {
-            Scene.GALAXY -> Triple("Live · 60 fps", "Galaxie", "22.000 Sterne in Echtzeit · Spiralarme aus dem Dichtewellen-Modell")
-            Scene.AURORA -> Triple("Live · 60 fps", "Polarlicht", "Sauerstoff leuchtet grün, Stickstoff violett · in Echtzeit berechnet")
-            Scene.COSMOS -> Triple("Live · 60 fps", "Kosmos", "Nebel, Staub und Sterne · in Echtzeit berechnet")
-            Scene.DUSK -> Triple("Live · 60 fps", "Der Himmel gerade", "Echter Sonnenstand und echte Mondphase · Mond zu $moon % beleuchtet")
-            Scene.SILK -> Triple("Live · 60 fps", "Silk", "Fließende Farben · in Echtzeit berechnet")
+            Scene.GALAXY -> Triple(
+                "Live · 60 fps", s.title,
+                tr("22.000 Sterne in Echtzeit · Spiralarme aus dem Dichtewellen-Modell", "22,000 stars in real time · spiral arms from the density wave model"),
+            )
+            Scene.AURORA -> Triple(
+                "Live · 60 fps", s.title,
+                tr("Sauerstoff leuchtet grün, Stickstoff violett · in Echtzeit berechnet", "Oxygen glows green, nitrogen violet · computed in real time"),
+            )
+            Scene.COSMOS -> Triple("Live · 60 fps", s.title, tr("Nebel, Staub und Sterne · in Echtzeit berechnet", "Nebulae, dust and stars · computed in real time"))
+            Scene.DUSK -> Triple(
+                "Live · 60 fps", tr("Der Himmel gerade", "The sky right now"),
+                tr("Echter Sonnenstand und echte Mondphase · Mond zu $moon % beleuchtet", "The real sun and moon phase · moon $moon% lit"),
+            )
+            Scene.SILK -> Triple("Live · 60 fps", "Silk", tr("Fließende Farben · in Echtzeit berechnet", "Flowing colors · computed in real time"))
         }
     }
 

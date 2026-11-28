@@ -43,17 +43,19 @@ class AppActions(
     fun showMenu(e: AppEntry, focus: View?) {
         val fav = e.pkg in favorites.packages
         menu.build(e.label)
-        menu.row(if (fav) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen") { overlays.closeAll(); toggleFavorite(e) }
-        if (fav) menu.row("Verschieben", "›", "Mit ← → an eine andere Stelle") { overlays.closeAll(); startMove(e) }
-        menu.row("App-Info", "›", "Speicher, Cache leeren, Berechtigungen") {
+        menu.row(if (fav) tr("Aus Favoriten entfernen", "Remove from favorites") else tr("Zu Favoriten hinzufügen", "Add to favorites")) {
+            overlays.closeAll(); toggleFavorite(e)
+        }
+        if (fav) menu.row(tr("Verschieben", "Move"), "›", tr("Mit ← → an eine andere Stelle", "With ← → to another place")) { overlays.closeAll(); startMove(e) }
+        menu.row(tr("App-Info", "App info"), "›", tr("Speicher, Cache leeren, Berechtigungen", "Storage, clear cache, permissions")) {
             overlays.closeAll()
             open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", e.pkg, null)))
         }
-        if (!isSystemApp(e.pkg)) menu.row("Deinstallieren", "›") {
+        if (!isSystemApp(e.pkg)) menu.row(tr("Deinstallieren", "Uninstall"), "›") {
             overlays.closeAll()
             open(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", e.pkg, null)))
         }
-        menu.row("Ausblenden", "", "Zurückholen in den Lumen-Einstellungen") { overlays.closeAll(); hide(e) }
+        menu.row(tr("Ausblenden", "Hide"), "", tr("Zurückholen in den Lumen-Einstellungen", "Bring it back in the Lumen settings")) { overlays.closeAll(); hide(e) }
         sound.select()
         overlays.open(menu, focus)
     }
@@ -62,19 +64,22 @@ class AppActions(
         val added = favorites.toggle(e.pkg)
         host.applyLists { if (host.focused()?.isShown != true) host.focusRow(1) }
         sound.select()
-        host.toast(activity.getString(if (added) R.string.fav_added else R.string.fav_removed, e.label))
+        host.toast(
+            if (added) tr("${e.label} zu Favoriten hinzugefügt", "${e.label} added to favorites")
+            else tr("${e.label} aus Favoriten entfernt", "${e.label} removed from favorites"),
+        )
     }
 
     /** The hidden apps, over the settings: OK shows one again. */
     fun showHidden(allApps: List<AppEntry>) {
         val byPkg = allApps.associateBy { it.pkg }
-        menu.build("Ausgeblendete Apps", "OK blendet eine App wieder ein.")
+        menu.build(tr("Ausgeblendete Apps", "Hidden apps"), tr("OK blendet eine App wieder ein.", "OK shows an app again."))
         for (pkg in prefs.hiddenApps.sortedBy { byPkg[it]?.label ?: it }) {
             val name = byPkg[pkg]?.label ?: pkg
-            menu.row(name, "Einblenden") {
+            menu.row(name, tr("Einblenden", "Show")) {
                 prefs.hiddenApps = prefs.hiddenApps - pkg
                 host.applyLists()
-                host.toast("„$name“ ist wieder da")
+                host.toast(tr("„$name“ ist wieder da", "“$name” is back"))
                 overlays.closeAll()
             }
         }
@@ -84,7 +89,7 @@ class AppActions(
     /** @return true if [e] is the card being moved (the title line then shows how to move it). */
     fun moveHero(e: AppEntry): Boolean {
         if (moving != e.pkg) return false
-        host.hero("move:${e.key}", "Verschieben", e.label, MOVE_HINT)
+        host.hero("move:${e.key}", tr("Verschieben", "Move"), e.label, MOVE_HINT)
         return true
     }
 
@@ -106,13 +111,13 @@ class AppActions(
         okDown = false
         sound.select()
         val list = host.favouritesShown
-        list.getOrNull(host.lastFavourite)?.let { host.hero(it.key, "Favorit", it.label, "") }
+        list.getOrNull(host.lastFavourite)?.let { host.hero(it.key, tr("Favorit", "Favorite"), it.label, "") }
     }
 
     private fun startMove(e: AppEntry) {
         moving = e.pkg
         okDown = false
-        host.hero("move:${e.key}", "Verschieben", e.label, MOVE_HINT)
+        host.hero("move:${e.key}", tr("Verschieben", "Move"), e.label, MOVE_HINT)
     }
 
     private fun move(pkg: String, dir: Int) {
@@ -129,7 +134,7 @@ class AppActions(
     private fun hide(e: AppEntry) {
         prefs.hiddenApps = prefs.hiddenApps + e.pkg
         host.applyLists { if (host.focused()?.isShown != true) host.focusRow(2) }
-        host.toast("„${e.label}“ ausgeblendet")
+        host.toast(tr("„${e.label}“ ausgeblendet", "“${e.label}” hidden"))
     }
 
     private fun isSystemApp(pkg: String) = runCatching {
@@ -140,12 +145,12 @@ class AppActions(
         try {
             activity.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            host.toast(activity.getString(R.string.launch_failed))
+            host.toast(tr("App konnte nicht gestartet werden", "The app could not be started"))
         }
     }
 
     private companion object {
-        const val MOVE_HINT = "← → verschieben  ·  OK fertig"
+        val MOVE_HINT get() = tr("← → verschieben  ·  OK fertig", "← → move  ·  OK done")
         val CONFIRM = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK)
     }
 }

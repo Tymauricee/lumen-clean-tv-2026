@@ -35,6 +35,8 @@ class ShowcaseDream : DreamService() {
         isFullscreen = true
         isScreenBright = true
         val prefs = Prefs(this)
+        Lang.mode = prefs.language
+        Units.country = prefs.placeCountry
         val root = FrameLayout(this)
         val sv = SceneView(this)
         root.addView(sv, FrameLayout.LayoutParams(-1, -1))

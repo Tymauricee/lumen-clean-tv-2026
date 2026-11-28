@@ -69,8 +69,33 @@ class WeatherParseTest {
 
     @Test
     fun describesCodesInGerman() {
-        assertEquals("Klar", Weather.describe(0, isDay = false))
-        assertEquals("Gewitter mit Hagel", Weather.describe(99))
-        assertEquals("-3°", Weather.deg(-2.6))
+        Lang.mode = Language.DE
+        try {
+            assertEquals("Klar", Weather.describe(0, isDay = false))
+            assertEquals("Gewitter mit Hagel", Weather.describe(99))
+            assertEquals("-3°", Weather.deg(-2.6))
+        } finally {
+            Lang.mode = Language.AUTO
+        }
+    }
+
+    @Test
+    fun describesCodesInEnglishAndUsesLocalUnits() {
+        Lang.mode = Language.EN
+        try {
+            assertEquals("Clear", Weather.describe(0, isDay = false))
+            assertEquals("Thunderstorm with hail", Weather.describe(99))
+            Units.country = "US"
+            assertEquals("68°", Weather.deg(20.0))
+            assertEquals("31 mph", Units.speed(50.0))
+            Units.country = "GB"   // Celsius, but miles on the roads
+            assertEquals("20°", Weather.deg(20.0))
+            assertEquals("31 mph", Units.speed(50.0))
+            Units.country = "DE"
+            assertEquals("50 km/h", Units.speed(50.0))
+        } finally {
+            Lang.mode = Language.AUTO
+            Units.country = ""
+        }
     }
 }

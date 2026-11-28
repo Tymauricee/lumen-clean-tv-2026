@@ -33,15 +33,15 @@ class DeviceMenus(
 
     fun inputSummary(): String {
         val list = inputs()
-        if (list.isEmpty()) return "Keine Eingänge gefunden"
-        return list.joinToString(" · ") { inputLabel(it) } + " – Konsole, Apple TV, Laptop"
+        if (list.isEmpty()) return tr("Keine Eingänge gefunden", "No inputs found")
+        return list.joinToString(" · ") { inputLabel(it) } + tr(" – Konsole, Apple TV, Laptop", " – console, Apple TV, laptop")
     }
 
     fun showInputs(focus: View?) {
         val list = inputs()
-        menu.build("Eingang", "Gerät per HDMI anschließen, dann hier öffnen.")
+        menu.build(tr("Eingang", "Input"), tr("Gerät per HDMI anschließen, dann hier öffnen.", "Connect a device by HDMI, then open it here."))
         for (info in list) menu.row(inputLabel(info), "›") { overlays.closeAll(); openInput(info) }
-        if (list.isEmpty()) menu.row("Keine HDMI-Eingänge gefunden")
+        if (list.isEmpty()) menu.row(tr("Keine HDMI-Eingänge gefunden", "No HDMI inputs found"))
         overlays.open(menu, focus)
     }
 
@@ -49,30 +49,40 @@ class DeviceMenus(
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(info.id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            toast(activity.getString(R.string.no_inputs))
+            toast(tr("Kein HDMI-Eingang gefunden", "No HDMI input found"))
         }
     }
 
     fun showProjector(focus: View?) {
-        menu.build("Projektor")
-        menu.row("Trapezkorrektur", "›", "Bild gerade ziehen") { overlays.closeAll(); openSystem("com.android.tv.settings.action.KEYSTONE_SETTING") }
-        menu.row("Turbo-Helligkeit", "›", "Lichtleistung des Projektors") { overlays.closeAll(); openSystem("com.android.tv.settings.action.TURBO_LIGHT_SETTING") }
-        menu.row("Ton", "›", "Lautsprecher und Klang") { overlays.closeAll(); openSystem(Settings.ACTION_SOUND_SETTINGS) }
-        menu.row("Bildschirmschoner", "›", "Lumen Showcase als Bildschirmschoner") { overlays.closeAll(); openSystem("android.settings.DREAM_SETTINGS") }
-        menu.row("Datum & Uhrzeit", "›", "Zeitzone: ${TimeZone.getDefault().id}") { overlays.closeAll(); openSystem(Settings.ACTION_DATE_SETTINGS) }
+        menu.build(tr("Projektor", "Projector"))
+        menu.row(tr("Trapezkorrektur", "Keystone correction"), "›", tr("Bild gerade ziehen", "Straighten the picture")) {
+            overlays.closeAll(); openSystem("com.android.tv.settings.action.KEYSTONE_SETTING")
+        }
+        menu.row(tr("Turbo-Helligkeit", "Turbo brightness"), "›", tr("Lichtleistung des Projektors", "The projector's light output")) {
+            overlays.closeAll(); openSystem("com.android.tv.settings.action.TURBO_LIGHT_SETTING")
+        }
+        menu.row(tr("Ton", "Sound"), "›", tr("Lautsprecher und Klang", "Speakers and sound")) { overlays.closeAll(); openSystem(Settings.ACTION_SOUND_SETTINGS) }
+        menu.row(tr("Bildschirmschoner", "Screensaver"), "›", tr("Lumen Showcase als Bildschirmschoner", "Lumen Showcase as the screensaver")) {
+            overlays.closeAll(); openSystem("android.settings.DREAM_SETTINGS")
+        }
+        menu.row(tr("Datum & Uhrzeit", "Date & time"), "›", tr("Zeitzone: ", "Time zone: ") + TimeZone.getDefault().id) {
+            overlays.closeAll(); openSystem(Settings.ACTION_DATE_SETTINGS)
+        }
         overlays.open(menu, focus)
     }
 
     fun wifiStatus(): String {
         val cm = activity.getSystemService(ConnectivityManager::class.java)
-        val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return "Nicht verbunden"
-        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return "Per Kabel verbunden"
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "Verbunden"
+        val connected = tr("Verbunden", "Connected")
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return tr("Nicht verbunden", "Not connected")
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return tr("Per Kabel verbunden", "Connected by cable")
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return connected
         @Suppress("DEPRECATION")
-        val rssi = activity.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.rssi ?: return "Verbunden"
+        val rssi = activity.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.rssi ?: return connected
         @Suppress("DEPRECATION")
-        val level = WifiManager.calculateSignalLevel(rssi, 4)
-        return "Verbunden · Signal " + listOf("schwach", "mittel", "gut", "sehr gut")[level.coerceIn(0, 3)]
+        val level = WifiManager.calculateSignalLevel(rssi, 4).coerceIn(0, 3)
+        val signal = if (Lang.de) listOf("schwach", "mittel", "gut", "sehr gut") else listOf("weak", "fair", "good", "excellent")
+        return "$connected · Signal ${signal[level]}"
     }
 
     fun openBluetooth() {
@@ -93,7 +103,7 @@ class DeviceMenus(
             try {
                 activity.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: ActivityNotFoundException) {
-                toast(activity.getString(R.string.launch_failed))
+                toast(tr("App konnte nicht gestartet werden", "The app could not be started"))
             }
         }
     }

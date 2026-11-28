@@ -1,103 +1,109 @@
-# Lumen – Startbildschirm für den XGIMI Horizon Pro
+# Lumen – a home screen for the XGIMI Horizon Pro
 
-*An ad-free Android TV home screen for the XGIMI Horizon Pro projector, with live GPU scenes, a 4K standby showcase and a daily briefing. The app is in German.*
+**English** · [Deutsch](README.de.md)
 
-Ein werbefreier Startbildschirm für Android TV, gebaut und getestet auf dem XGIMI Horizon Pro (XK03H, Android 11, Mali-G52). Auf anderen Android-TV-Geräten ab Android 10 sollte er laufen, getestet ist er dort nicht.
+An ad-free Android TV home screen, built and tested on the XGIMI Horizon Pro (XK03H, Android 11, Mali-G52). It should run on other Android TV devices from Android 10 on, but it has not been tested there.
 
-## Was Lumen kann
+**Download:** the ready-made app and the two pre-rendered 4K scenes are on the [Releases page](../../releases/latest).
 
-**Startbildschirm**
-- Live-Hintergrund, auf der Grafikkarte in Echtzeit berechnet: Silk, Kosmos, Tageszeit (echter Sonnenstand und echte Mondphase), Polarlicht, Galaxie.
-- Alle Szenen bewegen sich beim Navigieren räumlich mit (Parallax); Silk, Kosmos und Tageszeit nehmen dazu sanft die Farbe der angewählten App an. Sonne und Mond der Tageszeit-Szene gehen in der Dämmerung fließend ineinander über.
-- Echte App-Banner (YouTube, Prime Video …). Die angewählte Karte wird etwas größer und leuchtet leicht, die anderen treten zurück. Ruhige Bewegungen ohne Nachfedern.
-- Glas-Leiste oben rechts mit einfarbigen Symbolen: Showcase, HDMI-Eingang, Projektor (Trapezkorrektur, Turbo-Helligkeit, Ton, Bildschirmschoner, Datum & Uhrzeit), WLAN, Bluetooth, Einstellungen, Lumen-Einstellungen.
-- Öffnet sich ein Menü, wird der Startbildschirm zu Milchglas: Die Karten verschwimmen, die Live-Szene läuft dahinter weiter.
-- Uhr mit weich wechselnden Ziffern und ein Wetter-Chip mit dem wichtigsten Hinweis des Tages.
-- Leise Klänge beim Navigieren, standardmäßig aus.
+Lumen speaks English and German. It follows the system language (German on devices set to German, English everywhere else), and the language can also be set in the Lumen settings.
 
-**Begrüßung**
-- Kommt beim Einschalten (nach mindestens 1 Minute aus) und wenn du nach über 15 Minuten Showcase oder Bildschirmschoner zurückkommst.
-- Jedes Mal anders: Der Text passt zu Tageszeit, Wochentag, Wetter und besonderen Tagen (Feiertage deines Bundeslandes, Advent, Weihnachten, Silvester, Neujahr). Mit deinem Namen, wenn du einen einträgst.
-- Dazu das Wetter und bis zu drei Hinweise, nach Wichtigkeit sortiert: Gewitter und Sturm, Regen (ab wann, bis wann trocken), Schnee, Glätte, Kälte nach gefühlter Temperatur, Hitze und Badewetter, UV, Nebel, „Heute einkaufen“ vor Sonn- und Feiertagen, frühe Ladenschlüsse, Zeitumstellung, Sternschnuppen-Nächte bei klarem Himmel, Vollmond, Sonnenuntergang.
+## What Lumen does
 
-**Standby-Showcase**
-- Startet nach 3 Minuten ohne Eingabe (einstellbar) und läuft auch als Android-Bildschirmschoner, wenn eine andere App offen ist.
-- Wechselt zwischen Live-Szenen, vorgerenderten 4K-Fassungen von Galaxie und Polarlicht (siehe unten) und **echten 4K-Aufnahmen des James-Webb- und Hubble-Weltraumteleskops** (ESA, CC BY 4.0, der Bildnachweis wird angezeigt). Die 8 Videos (ca. 1 GB) lädt Lumen einmalig im Hintergrund über WLAN, danach laufen sie ruckelfrei vom Gerät. Abschaltbar in den Lumen-Einstellungen.
-- Eigene Videos: einfach einen Ordner `Lumen` auf einen USB-Stick legen.
-- Jede Taste beendet den Showcase. Tasten, die Lumen selbst nicht braucht, behalten dabei ihre normale Funktion.
-- Läuft der Showcase 4 Stunden ohne Eingabe und ist der Projektor so eingestellt, dass er nie von selbst ausgeht, wird das Bild dunkel, bis eine Taste gedrückt wird.
+**Home screen**
+- A live background, computed on the GPU in real time: Silk, Cosmos, Time of day (the real position of the sun and phase of the moon), Aurora, Galaxy.
+- All scenes move in depth as you navigate (parallax); Silk, Cosmos and Time of day also take on the color of the selected app. In the Time of day scene, sun and moon blend smoothly at dusk.
+- Real app banners (YouTube, Prime Video …). The selected card grows a little and glows softly, the others step back. Calm motion without overshoot.
+- A glass bar at the top right with single-color icons: Showcase, HDMI input, Projector (keystone, turbo brightness, sound, screensaver, date & time), Wi-Fi, Bluetooth, Android settings, Lumen settings.
+- When a menu opens, the home screen turns to frosted glass: the cards blur, the live scene keeps running behind them.
+- A clock with softly rolling digits and a weather chip with the most important note of the day.
+- Quiet sounds while navigating, off by default.
 
-## Bedienung
+**Greeting**
+- Appears when you switch on (after at least a minute off) and when you come back after more than 15 minutes of showcase or screensaver.
+- Different each time: the text fits the time of day, the weekday, the weather and special days (New Year, Christmas; in Germany also Advent and the public holidays of your state). With your name, if you enter one.
+- Then the weather and up to three notes, most important first: thunderstorms and gales, rain (from when, and when it will be dry), snow, icy roads, cold by felt temperature, heat and beach weather, UV, fog, clock changes (by the device's time zone), meteor shower nights with a clear sky, full moon, sunset. In Germany also "shop today" before Sundays and public holidays, and early closing on Christmas Eve and New Year's Eve.
+- Temperatures in °F and wind in mph where people read them that way (the US; for wind also the UK).
 
-| Taste | Wirkung |
+**Standby showcase**
+- Starts after 3 minutes without input (adjustable) and also runs as the Android screensaver while another app is open.
+- Alternates between live scenes, pre-rendered 4K versions of Galaxy and Aurora (see below) and **real 4K footage from the James Webb and Hubble space telescopes** (ESA, CC BY 4.0, the credit is shown). Lumen downloads the 8 videos (about 1 GB) once in the background over Wi-Fi; after that they play smoothly from the device. Can be switched off in the Lumen settings.
+- Your own videos: put a folder named `Lumen` on a USB stick.
+- Any key ends the showcase. Keys Lumen does not use itself keep their normal function.
+- If the showcase runs for 4 hours without input and the projector is set to never switch off by itself, the picture goes dark until a key is pressed.
+
+## Controls
+
+| Key | Action |
 |---|---|
-| Pfeiltasten | navigieren |
-| OK | App öffnen / Funktion auslösen |
-| OK lange drücken | App-Menü: Favorit an/aus, Verschieben (mit ← →), App-Info, Deinstallieren, Ausblenden |
-| Zurück | an den Anfang |
-| Menü | Lumen-Einstellungen |
+| Arrow keys | navigate |
+| OK | open an app / run a function |
+| Hold OK | app menu: favorite on/off, move (with ← →), app info, uninstall, hide |
+| Back | back to the start |
+| Menu | Lumen settings |
 
-In den **Lumen-Einstellungen** (Glas-Leiste ganz rechts oder Menü-Taste): Hintergrund, Standby-Zeit, Inhalte des Showcase, Begrüßung, dein Name, Ort fürs Wetter (leer = Standort des Projektors; ein Ort, den Open-Meteo nicht kennt, wird nicht gespeichert), Klänge und ausgeblendete Apps. Texteingaben speichern mit dem ✓ der Bildschirmtastatur, mit Enter oder mit „Speichern“.
+In the **Lumen settings** (the glass bar on the far right, or the Menu key): background, standby time, showcase content, greeting, your name, place for the weather (empty = the projector's location; a place Open-Meteo does not know is not saved), sounds, hidden apps and language. Text fields save with the ✓ of the on-screen keyboard, with Enter or with "Save".
 
-## Installieren
+## Install
 
-Du brauchst einen Windows-PC mit den [Android Platform-Tools](https://developer.android.com/tools/releases/platform-tools) (für `adb`) im selben Netz wie der Projektor.
+You need a Windows PC with the [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) (for `adb`) on the same network as the projector.
 
-1. Am Projektor einmalig USB-Debugging einschalten: *Einstellungen › Geräteeinstellungen › Info*, 7× auf „Build“ klicken, dann *Entwickleroptionen › USB-Debugging*. Die IP-Adresse steht unter *Netzwerk & Internet*.
-2. Die App bauen (siehe *Entwicklung*) oder die APK aus den Releases dieses Repos laden.
-3. In PowerShell im Ordner des Repos:
-
-```powershell
-.\install.ps1 -Ip <IP-des-Projektors>
-```
-
-Das installiert Lumen, macht es zum Startbildschirm und trägt Lumen Showcase als Bildschirmschoner ein. Der Google-Startbildschirm und sein Empfehlungsdienst werden dafür deaktiviert, nicht gelöscht; was vorher eingestellt war, merkt sich das Skript in `stock-launcher.txt` und `stock-screensaver.txt`. Mit einer geladenen APK: `-Apk <Pfad>`. Steht die Zeitzone falsch, zusätzlich z. B. `-TimeZone Europe/Berlin`. Liegen vorgerenderte Videos in `renders/`, kopiert das Skript sie mit (nur wenn sie neu sind).
-
-Rückgängig machen:
+1. On the projector, turn on USB debugging once: *Settings › Device Preferences › About*, click "Build" 7 times, then *Developer options › USB debugging*. The IP address is under *Network & Internet*.
+2. Download this repository (*Code › Download ZIP*) and the APK from the [Releases page](../../releases/latest), or build the app yourself (see *Development*).
+3. In PowerShell, in the repository folder:
 
 ```powershell
-.\restore.ps1 -Ip <IP-des-Projektors>
+.\install.ps1 -Ip <projector-IP> -Apk <path-to-the-APK>
 ```
 
-holt den vorherigen Startbildschirm und Bildschirmschoner zurück; mit `-Uninstall` wird Lumen auch entfernt.
+This installs Lumen, makes it the home screen and sets Lumen Showcase as the screensaver. Google's home screen and its recommendation service are disabled for this, not deleted; the script remembers what was set before in `stock-launcher.txt` and `stock-screensaver.txt`. Without `-Apk` it takes the app you built yourself. If the time zone is wrong, add e.g. `-TimeZone Europe/London`. Videos in a folder `renders` inside the repository folder are copied along (only when they are new): put the two 4K videos from the release there first.
 
-## Datenschutz
+To undo:
 
-- Lumen hat kein Konto, keine Werbung, keine Analyse.
-- Wetter von [Open-Meteo](https://open-meteo.com) (kostenlos, ohne Konto). Der Standort des Projektors wird vorher auf etwa 5 km gerundet.
-- Die Weltraumvideos kommen direkt von den Servern der ESA (esawebb.org, esahubble.org).
-- Dein Name und alle Einstellungen bleiben auf dem Projektor.
+```powershell
+.\restore.ps1 -Ip <projector-IP>
+```
 
-## Was die Hardware kann
+brings back the previous home screen and screensaver; with `-Uninstall`, Lumen is removed as well.
 
-- Der Projektor gibt 4K aus. Android selbst zeichnet aber jede Oberfläche in 1920×1080, auch die von Google. Videos laufen über eine eigene Hardware-Ebene in echtem 4K. Lumen nutzt das für die Weltraumaufnahmen und die vorgerenderten Szenen.
-- Die Grafikeinheit ist ein einzelner Mali-G52-Kern, und sie setzt zusätzlich alle Bildebenen zusammen. Auf dem Gerät gemessen kostet jeder eigene Durchgang in voller HD-Auflösung 3 bis 12 ms von den 16,7 ms, die ein Bild bei 60 fps hat.
-- Deshalb rechnet Lumen die Live-Szenen in 960×540 und lässt sie beim Zusammensetzen hochskalieren, was nichts extra kostet. Die weichen Szenen rechnen innen mit 216 bis 405 Zeilen, je nachdem, was 60 fps hält. Gemessen: Galaxie 60 fps in voller 960×540-Auflösung, Polarlicht und Silk 60 fps mit 324 Zeilen.
-- Die Galaxie summiert ihr Licht in einem 16-Bit-Gleitkomma-Puffer und wird danach mit der ACES-Kurve abgebildet. So bleibt der helle Kern farbig und strukturiert, statt weiß auszubrennen.
-- Während ein Video läuft, zeichnet Lumen keine eigenen Bilder (gemessen: 0 % statt 12 % CPU im Grafik-Thread), und Symbole über dem Video stehen still.
+## Privacy
 
-## 4K-Szenen vorrendern (optional)
+- Lumen has no account, no ads, no analytics.
+- Weather from [Open-Meteo](https://open-meteo.com) (free, no account). The projector's location is rounded to about 5 km first.
+- The space videos come straight from ESA's servers (esawebb.org, esahubble.org).
+- Your name and all settings stay on the projector.
 
-Galaxie und Polarlicht gibt es zusätzlich als echte 4K-Videos (3840×2160, 60 fps, HEVC 10 Bit). Sie laufen über die Video-Ebene des Projektors und ersetzen im Showcase die Live-Versionen. Das Bild bleibt bis zum Encoder in 16-Bit-Gleitkomma und wird als echtes 10-Bit-YUV übergeben; die Farbangaben (BT.709) stehen im Videostrom selbst. Ohne diese Videos zeigt der Showcase die Szenen live.
+## What the hardware can do
 
-Dafür brauchst du Python 3, [ffmpeg](https://ffmpeg.org) und Microsoft Edge:
+- The projector outputs 4K, but Android itself draws every surface in 1920×1080, Google's too. Videos play on their own hardware plane in real 4K. Lumen uses this for the space footage and the pre-rendered scenes.
+- The GPU is a single Mali-G52 core, and it also composes all the layers. Measured on the device, every full-HD pass of its own costs 3 to 12 ms of the 16.7 ms a frame has at 60 fps.
+- So Lumen computes the live scenes in 960×540 and lets the compositor scale them up, which costs nothing extra. The soft scenes compute 216 to 405 lines inside, whatever holds 60 fps. Measured: Galaxy at 60 fps in full 960×540, Aurora and Silk at 60 fps with 324 lines.
+- The galaxy adds up its light in a 16-bit floating-point buffer and is then mapped with the ACES curve. That keeps the bright core colorful and detailed instead of burning out to white.
+- While a video plays, Lumen draws no frames of its own (measured: 0 % instead of 12 % CPU on the GL thread), and icons over the video stay still.
 
-1. `python tools/render_server.py <Repo-Ordner> <ffmpeg.exe> <Repo-Ordner>/renders` starten. Der Server liefert die Shader aus und reicht die Bilder an ffmpeg (x265) weiter. Er nimmt nur Verbindungen von seiner eigenen Seite an.
-2. `.\tools\render_clip.ps1 -Scene galaxy -Ffmpeg <ffmpeg.exe>` (bzw. `-Scene aurora`) rendert den Clip in einem unsichtbaren Edge, in Teilen von je 25 Sekunden. Bricht ein Teil ab (Edge entlädt Seiten, wenn der Arbeitsspeicher knapp wird), wird nur dieser Teil wiederholt; am Ende werden die Teile ohne Neukodierung verbunden. Jedes Bild wird für seine exakte Zeit in voller 4K-Auflösung gerendert, mit 120.000 statt 22.000 Sternen. Je nach PC dauert ein Clip 20 bis 40 Minuten.
-   - Von Hand geht es auch: `http://127.0.0.1:8770/render.html?scene=galaxy&seconds=150` in Edge oder Chrome öffnen.
-   - Testbild statt Video: `render.html?scene=galaxy&t=70&png=test` speichert ein PNG in `renders/`.
-3. `install.ps1` kopiert die fertigen Dateien aus `renders/` mit auf den Projektor.
+## Pre-rendering the 4K scenes (optional)
 
-## Entwicklung
+The release has them ready. To make them yourself: Galaxy and Aurora also exist as real 4K videos (3840×2160, 60 fps, 10-bit HEVC). They play on the projector's video plane and replace the live versions in the showcase. The picture stays in 16-bit floating point up to the encoder and is handed over as real 10-bit YUV; the color information (BT.709) is in the video stream itself. Without these videos, the showcase shows the scenes live.
 
-- Build: `.\gradlew.bat assembleRelease` (JDK 17, Android SDK 34). Lint bricht bei Fehlern ab (`.\gradlew.bat lintRelease`). Unit-Tests für Himmelsrechnung, Feiertage, Briefing, Begrüßung, Favoriten und Wetter-Parser: `.\gradlew.bat testReleaseUnitTest`.
-- Aufbau: `MainActivity` (Startbildschirm, Begrüßung, Showcase-Steuerung), `Overlays` (alles, was darüber aufgeht), `DeviceMenus` (Eingänge, Projektor, WLAN, Bluetooth), `AppActions` (App-Menü), `SceneView` (OpenGL ES 3), `Showcase` (Programm, Videos), `Briefing` (Begrüßung und Hinweise), `Weather`.
-- Die Shader liegen in `app/src/main/assets/shaders/` und werden von der App, von `lab.html` (Browser-Testseite, `?scene=galaxy|aurora|cosmos|dusk|silk`) und von `render.html` identisch benutzt.
-- Testbefehle per ADB: `adb shell am broadcast -a app.lumen.launcher.CMD --es cmd "<befehl>"` mit `greet`, `showcase`, `clips`, `home`, `scene:GALAXY`, `act:AURORA` (die 4K-Fassung, falls vorhanden), `live:AURORA` (immer live), `name:Max`, `surface:1920x1080`, `level:0` (Qualitätsstufe festhalten, `level:-1` = automatisch); mehrere mit `;` getrennt. Nur die ADB-Shell darf diese Befehle senden (Berechtigung `DUMP`), andere Apps nicht.
-- `adb logcat -s Lumen` zeigt Bildrate und Auflösung der Szenen.
+You need Python 3, [ffmpeg](https://ffmpeg.org) and Microsoft Edge:
 
-## Rechtliches
+1. Start `python tools/render_server.py <repo-folder> <ffmpeg.exe> <repo-folder>/renders`. The server serves the shaders and passes the frames on to ffmpeg (x265). It only accepts connections from its own page.
+2. `.\tools\render_clip.ps1 -Scene galaxy -Ffmpeg <ffmpeg.exe>` (or `-Scene aurora`) renders the clip in an invisible Edge, in parts of 25 seconds each. If a part breaks off (Edge unloads pages when memory runs low), only that part is repeated; at the end the parts are joined without re-encoding. Every frame is rendered for its exact time in full 4K, with 120,000 instead of 22,000 stars. Depending on the PC, a clip takes 20 to 40 minutes.
+   - By hand: open `http://127.0.0.1:8770/render.html?scene=galaxy&seconds=150` in Edge or Chrome.
+   - A test picture instead of a video: `render.html?scene=galaxy&t=70&png=test` saves a PNG in `renders/`.
+3. `install.ps1` copies the finished files from `renders/` to the projector.
 
-- Lumen steht in keiner Verbindung zu XGIMI, Google oder der ESA. Benutzung auf eigene Verantwortung; `restore.ps1` stellt den ursprünglichen Startbildschirm wieder her.
-- Weltraumvideos: ESA/Webb und ESA/Hubble, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); der vollständige Bildnachweis steht im Showcase. Wetterdaten: [Open-Meteo](https://open-meteo.com), CC BY 4.0.
-- Der Code steht unter der [MIT-Lizenz](LICENSE).
+## Development
+
+- Build: `.\gradlew.bat assembleRelease` (JDK 17, Android SDK 34). Lint stops on errors (`.\gradlew.bat lintRelease`). Unit tests for sky math, holidays, briefing, greeting, favorites, the weather parser and units: `.\gradlew.bat testReleaseUnitTest`.
+- Structure: `MainActivity` (home screen, greeting, showcase control), `Overlays` (everything that opens on top), `DeviceMenus` (inputs, projector, Wi-Fi, Bluetooth), `AppActions` (app menu), `SceneView` (OpenGL ES 3), `Showcase` (program, videos), `Briefing` (greeting and notes), `Weather`, `Lang` (German and English, units).
+- Every text on screen is written as `tr("Deutsch", "English")` in the code; another language would need a third column there.
+- The shaders live in `app/src/main/assets/shaders/` and are used unchanged by the app, by `lab.html` (browser test page, `?scene=galaxy|aurora|cosmos|dusk|silk`) and by `render.html`.
+- Test commands over ADB: `adb shell am broadcast -a app.lumen.launcher.CMD --es cmd "<command>"` with `greet`, `showcase`, `clips`, `home`, `scene:GALAXY`, `act:AURORA` (the 4K version, if present), `live:AURORA` (always live), `name:Max`, `lang:en` (or `de`, `auto`), `surface:1920x1080`, `level:0` (hold a quality level, `level:-1` = automatic); several separated by `;`. Only the ADB shell may send these commands (permission `DUMP`), other apps cannot.
+- `adb logcat -s Lumen` shows the frame rate and resolution of the scenes.
+
+## Legal
+
+- Lumen is not affiliated with XGIMI, Google or ESA. Use at your own risk; `restore.ps1` brings back the original home screen.
+- Space videos: ESA/Webb and ESA/Hubble, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the full credit is shown in the showcase. Weather data: [Open-Meteo](https://open-meteo.com), CC BY 4.0.
+- The code is under the [MIT license](LICENSE).

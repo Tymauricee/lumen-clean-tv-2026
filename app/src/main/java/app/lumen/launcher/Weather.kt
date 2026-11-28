@@ -85,36 +85,37 @@ class Weather(
         }.onFailure { Log.w("Lumen", "weather parse", it) }.getOrNull()
 
         fun describe(code: Int, isDay: Boolean = true): String = when (code) {
-            0 -> if (isDay) "Sonnig" else "Klar"
-            1 -> if (isDay) "Heiter" else "Überwiegend klar"
-            2 -> "Teils bewölkt"
-            3 -> "Bedeckt"
-            45 -> "Nebel"
-            48 -> "Reifnebel"
-            51 -> "Leichter Niesel"
-            53 -> "Niesel"
-            55 -> "Starker Niesel"
-            56, 57 -> "Gefrierender Niesel"
-            61 -> "Leichter Regen"
-            63 -> "Regen"
-            65 -> "Starker Regen"
-            66, 67 -> "Gefrierender Regen"
-            71 -> "Leichter Schnee"
-            73 -> "Schnee"
-            75 -> "Starker Schnee"
-            77 -> "Schneegriesel"
-            80, 81 -> "Regenschauer"
-            82 -> "Heftige Schauer"
-            85, 86 -> "Schneeschauer"
-            95 -> "Gewitter"
-            96, 99 -> "Gewitter mit Hagel"
-            else -> "Wechselhaft"
+            0 -> if (isDay) tr("Sonnig", "Sunny") else tr("Klar", "Clear")
+            1 -> if (isDay) tr("Heiter", "Mostly sunny") else tr("Überwiegend klar", "Mostly clear")
+            2 -> tr("Teils bewölkt", "Partly cloudy")
+            3 -> tr("Bedeckt", "Overcast")
+            45 -> tr("Nebel", "Fog")
+            48 -> tr("Reifnebel", "Freezing fog")
+            51 -> tr("Leichter Niesel", "Light drizzle")
+            53 -> tr("Niesel", "Drizzle")
+            55 -> tr("Starker Niesel", "Heavy drizzle")
+            56, 57 -> tr("Gefrierender Niesel", "Freezing drizzle")
+            61 -> tr("Leichter Regen", "Light rain")
+            63 -> tr("Regen", "Rain")
+            65 -> tr("Starker Regen", "Heavy rain")
+            66, 67 -> tr("Gefrierender Regen", "Freezing rain")
+            71 -> tr("Leichter Schnee", "Light snow")
+            73 -> tr("Schnee", "Snow")
+            75 -> tr("Starker Schnee", "Heavy snow")
+            77 -> tr("Schneegriesel", "Snow grains")
+            80, 81 -> tr("Regenschauer", "Rain showers")
+            82 -> tr("Heftige Schauer", "Heavy showers")
+            85, 86 -> tr("Schneeschauer", "Snow showers")
+            95 -> tr("Gewitter", "Thunderstorm")
+            96, 99 -> tr("Gewitter mit Hagel", "Thunderstorm with hail")
+            else -> tr("Wechselhaft", "Changeable")
         }
 
         fun isRain(code: Int) = code in 51..67 || code in 80..82
         fun isSnow(code: Int) = code in 71..77 || code in 85..86
         fun isStorm(code: Int) = code >= 95
-        fun deg(v: Double) = "${v.roundToInt()}°"
+        /** In °C or °F, the way people read it at the weather place. */
+        fun deg(v: Double) = Units.deg(v)
     }
 }
 
@@ -136,6 +137,15 @@ class WeatherRepo(private val context: Context, private val prefs: Prefs) {
     val place: String get() = prefs.placeName
     val state: String get() = prefs.placeState
     val hasLocation: Boolean get() = !prefs.placeLat.isNaN()
+
+    /** The weather place is in Germany: its public holidays and Sunday shop hours apply. */
+    val inGermany: Boolean
+        get() {
+            val c = prefs.placeCountry
+            if (c.isNotEmpty()) return c.equals("DE", ignoreCase = true)
+            // not known yet (data from an older version, or no place at all): a German state, or a German Lumen
+            return Holidays.stateCode(prefs.placeState) != null || Lang.de
+        }
 
     fun current(): Weather? {
         val json = prefs.weatherJson
@@ -210,7 +220,8 @@ class WeatherRepo(private val context: Context, private val prefs: Prefs) {
     private fun locate() {
         val city = prefs.city
         if (city.isNotEmpty()) {
-            if (prefs.placeQuery.equals(city, true) && !prefs.placeLat.isNaN()) return
+            // a place stored before Lumen kept the country is looked up once more
+            if (prefs.placeQuery.equals(city, true) && !prefs.placeLat.isNaN() && prefs.placeCountry.isNotEmpty()) return
             geocode(city)
             return
         }
@@ -222,41 +233,46 @@ class WeatherRepo(private val context: Context, private val prefs: Prefs) {
         }
         val moved = prefs.placeLat.isNaN() || prefs.placeQuery.isNotEmpty() ||
             kotlin.math.abs(loc.latitude - prefs.placeLat) > .05 || kotlin.math.abs(loc.longitude - prefs.placeLon) > .05
-        if (!moved && prefs.placeName.isNotEmpty()) return
+        if (!moved && prefs.placeName.isNotEmpty() && prefs.placeCountry.isNotEmpty()) return
         var name = ""
         var state = ""
+        var country = ""
         if (Geocoder.isPresent()) {
             runCatching {
                 @Suppress("DEPRECATION")
-                Geocoder(context, Locale.GERMANY).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let {
+                Geocoder(context, Lang.locale).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let {
                     name = it.locality ?: it.subAdminArea ?: ""
                     state = it.adminArea ?: ""
+                    country = it.countryCode ?: ""
                 }
             }
         }
-        store(loc.latitude, loc.longitude, name, state)
+        store(loc.latitude, loc.longitude, name, state, country)
         prefs.placeQuery = ""
     }
 
     /** @return true if Open-Meteo knows the place; it is stored as the weather place then. */
-    private class Found(val query: String, val lat: Double, val lon: Double, val name: String, val state: String)
+    private class Found(val query: String, val lat: Double, val lon: Double, val name: String, val state: String, val country: String)
 
     /** The last successful check, so saving a place does not ask Open-Meteo twice. */
     @Volatile private var lastFound: Found? = null
 
     private fun lookup(city: String): Found? {
         lastFound?.takeIf { it.query.equals(city, true) }?.let { return it }
-        val url = "https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&format=json&name=" +
-            URLEncoder.encode(city, "UTF-8")
+        val url = "https://geocoding-api.open-meteo.com/v1/search?count=1&format=json&language=" + (if (Lang.de) "de" else "en") +
+            "&name=" + URLEncoder.encode(city, "UTF-8")
         val r = JSONObject(get(url)).optJSONArray("results")?.optJSONObject(0) ?: return null
-        return Found(city, r.getDouble("latitude"), r.getDouble("longitude"), r.optString("name", city), r.optString("admin1", ""))
+        return Found(
+            city, r.getDouble("latitude"), r.getDouble("longitude"),
+            r.optString("name", city), r.optString("admin1", ""), r.optString("country_code", ""),
+        )
             .also { lastFound = it }
     }
 
     /** @return true if Open-Meteo knows the place; it becomes the weather place then. */
     private fun geocode(city: String): Boolean {
         val f = lookup(city) ?: return false
-        store(f.lat, f.lon, f.name, f.state)
+        store(f.lat, f.lon, f.name, f.state, f.country)
         prefs.placeQuery = city
         return true
     }
@@ -266,15 +282,19 @@ class WeatherRepo(private val context: Context, private val prefs: Prefs) {
         prefs.placeLon = Double.NaN
         prefs.placeName = ""
         prefs.placeState = ""
+        prefs.placeCountry = ""
+        Units.country = ""
         prefs.placeQuery = ""
         prefs.weatherJson = ""
     }
 
-    private fun store(lat: Double, lon: Double, name: String, state: String) {
+    private fun store(lat: Double, lon: Double, name: String, state: String, country: String) {
         prefs.placeLat = (lat * 20).roundToInt() / 20.0
         prefs.placeLon = (lon * 20).roundToInt() / 20.0
         prefs.placeName = name
         prefs.placeState = state
+        prefs.placeCountry = country
+        Units.country = country
     }
 
     @SuppressLint("MissingPermission")

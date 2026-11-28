@@ -28,8 +28,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -108,11 +106,26 @@ class MainActivity : Activity(), SettingsPanel.Host {
         Glyph.SHOWCASE, Glyph.INPUT, Glyph.PROJECTOR,
         Glyph.WIFI, Glyph.BLUETOOTH, Glyph.SETTINGS, Glyph.LUMEN,
     )
-    private val dockLabels = listOf(
-        "Showcase", "Eingang", "Projektor", "WLAN", "Bluetooth", "Einstellungen", "Lumen",
-    )
+    private val dockLabels
+        get() = listOf(
+            "Showcase", tr("Eingang", "Input"), tr("Projektor", "Projector"), tr("WLAN", "Wi-Fi"), "Bluetooth",
+            tr("Einstellungen", "Settings"), "Lumen",
+        )
 
     private val idle = Runnable { onIdle() }
+
+    /** A language picked in the settings: the whole screen is rebuilt in it, and the settings open again. */
+    private val applyLanguage = Runnable {
+        if (Lang.mode != prefs.language) {
+            Lang.mode = prefs.language
+            rebuilding = true
+            reopenSettings = settings.open
+            recreate()
+        }
+    }
+    private var rebuilding = false
+    private var reopenSettings = false
+    private var pendingSettings = false
     private val hideToast = Runnable { toastView.animate().alpha(0f).translationY(-8 * d).setDuration(300).start() }
 
     private val timeReceiver = object : BroadcastReceiver() {
@@ -162,8 +175,15 @@ class MainActivity : Activity(), SettingsPanel.Host {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        Lang.mode = prefs.language
+        Units.country = prefs.placeCountry
+        if (savedInstanceState?.getBoolean(KEY_REBUILT) == true) {
+            // rebuilt for a new language, not switched on: no greeting, back to the settings
+            greetPending = false
+            pendingSettings = savedInstanceState.getBoolean(KEY_REOPEN_SETTINGS)
+        }
+        setContentView(R.layout.activity_main)
 
         root = findViewById(R.id.root)
         scene = findViewById(R.id.scene)
@@ -182,6 +202,8 @@ class MainActivity : Activity(), SettingsPanel.Host {
         favLabel = findViewById(R.id.favLabel)
         favRow = findViewById(R.id.favRow)
         appsRow = findViewById(R.id.appsRow)
+        findViewById<TextView>(R.id.favLabel).text = tr("Favoriten", "Favorites")
+        findViewById<TextView>(R.id.appsLabel).text = tr("Alle Apps", "All apps")
 
         clock.textSize = 40 * resources.displayMetrics.scaledDensity
         chip.background = GlassDrawable(-1f, 1 * d, 1.1f)
@@ -293,6 +315,11 @@ class MainActivity : Activity(), SettingsPanel.Host {
             greetPendingAt = SystemClock.elapsedRealtime()
         }
         if (!maybeGreet() && !showcase.active) showHome(animated = false)
+        if (pendingSettings) {
+            pendingSettings = false
+            // queued after showHome's own focus request, so the settings keep the focus
+            home.post { openSettings(); settings.focusLast() }
+        }
     }
 
     override fun onPause() {
@@ -346,7 +373,7 @@ class MainActivity : Activity(), SettingsPanel.Host {
         else registerReceiver(commandReceiver, filter, Manifest.permission.DUMP, null)
     }
 
-    /** scene:GALAXY | act:AURORA (its 4K video if rendered) | live:AURORA | showcase | clips | greet | home | name:Max | surface:WxH | level:N */
+    /** scene:GALAXY | act:AURORA (its 4K video if rendered) | live:AURORA | showcase | clips | greet | home | name:Max | lang:de/en/auto | surface:WxH | level:N */
     private fun runCommands(all: String) {
         for (cmd in all.split(';').map { it.trim() }) when {
             cmd.startsWith("scene:") -> sceneOf(cmd)?.let {
@@ -361,6 +388,14 @@ class MainActivity : Activity(), SettingsPanel.Host {
             }
             cmd == "greet" -> playGreeting()
             cmd.startsWith("name:") -> prefs.name = cmd.substringAfter(':')
+            cmd.startsWith("lang:") -> {
+                prefs.language = when (cmd.substringAfter(':').lowercase()) {
+                    "de" -> Language.DE
+                    "en" -> Language.EN
+                    else -> Language.AUTO
+                }
+                main.post(applyLanguage)
+            }
             cmd.startsWith("surface:") -> cmd.substringAfter(':').split('x').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let {
                 scene.setSurfaceSize(it[0], it[1])
             }
@@ -457,7 +492,7 @@ class MainActivity : Activity(), SettingsPanel.Host {
             renderer.cam = floatArrayOf(-.3f, -.25f)
             dockTip.text = "${dockLabels[i]}  ·  ${dockStatus(i)}"
             dockTip.animate().alpha(1f).setDuration(220).start()
-            hero("dock$i", "Steuerung", dockLabels[i], dockStatus(i))
+            hero("dock$i", tr("Steuerung", "Controls"), dockLabels[i], dockStatus(i))
             if (focusKey != "dock$i") { focusKey = "dock$i"; sound.tick(i + 5) }
         }
         dock.onActivate = { i -> sound.select(); activateDock(i) }
@@ -469,7 +504,7 @@ class MainActivity : Activity(), SettingsPanel.Host {
         renderer.tint = floatArrayOf(Color.red(color) / 255f * .8f, Color.green(color) / 255f * .8f, Color.blue(color) / 255f * .8f)
         renderer.cam = floatArrayOf(pos.coerceAtMost(8) * .22f, (rowIndex - 1) * .25f)
         dockTip.animate().alpha(0f).setDuration(160).start()
-        if (!actions.moveHero(e)) hero(e.key, if (rowIndex == 1) "Favorit" else "App", e.label, "")
+        if (!actions.moveHero(e)) hero(e.key, if (rowIndex == 1) tr("Favorit", "Favorite") else "App", e.label, "")
         if (focusKey != e.key) {
             focusKey = e.key
             sound.tick(pos + if (rowIndex == 1) 2 else 0)
@@ -520,7 +555,8 @@ class MainActivity : Activity(), SettingsPanel.Host {
                 applyLists {
                     if (firstLoad) {
                         firstLoad = false
-                        if (home.visibility == View.VISIBLE && home.alpha > .5f) focusRow(1)
+                        // not while a panel is open (e.g. the settings, reopened after a language switch)
+                        if (home.visibility == View.VISIBLE && home.alpha > .5f && !overlays.anyOpen) focusRow(1)
                     }
                 }
             }
@@ -553,7 +589,8 @@ class MainActivity : Activity(), SettingsPanel.Host {
         if (vh != null) vh.itemView.requestFocus()
         else {
             rv.scrollToPosition(p)
-            rv.post { rv.findViewHolderForAdapterPosition(p)?.itemView?.requestFocus() }
+            // a panel that opened meanwhile keeps the focus
+            rv.post { if (!overlays.anyOpen) rv.findViewHolderForAdapterPosition(p)?.itemView?.requestFocus() }
         }
     }
 
@@ -571,7 +608,7 @@ class MainActivity : Activity(), SettingsPanel.Host {
         try {
             startActivity(repo.launchIntent(e), opts.toBundle())
         } catch (_: Exception) {
-            toast(getString(R.string.launch_failed))
+            toast(tr("App konnte nicht gestartet werden", "The app could not be started"))
         }
     }
 
@@ -629,9 +666,9 @@ class MainActivity : Activity(), SettingsPanel.Host {
         sound.wake()
         val now = LocalDateTime.now()
         val w = weather.current()
-        val g = Greeter.pick(now, w, prefs.name, weather.state, prefs.recentGreetings)
+        val g = Greeter.pick(now, w, prefs.name, weather.state, prefs.recentGreetings, germany = weather.inGermany)
         prefs.recentGreetings = prefs.recentGreetings + g.key
-        val hints = Briefing.build(now, w, weather.state, Sky.moonLight(System.currentTimeMillis()))
+        val hints = Briefing.build(now, w, weather.state, Sky.moonLight(System.currentTimeMillis()), germany = weather.inGermany)
         greeting.show(now, g.title, w, weather.place, hints) {
             renderer.gain = 1f
             showHome(animated = true)
@@ -724,13 +761,13 @@ class MainActivity : Activity(), SettingsPanel.Host {
     }
 
     private fun dockStatus(i: Int): String = when (dockItems[i]) {
-        Glyph.SHOWCASE -> "Live-Szenen und echte 4K-Aufnahmen (${clips.ready().size}/${SpaceClips.ALL.size})"
+        Glyph.SHOWCASE -> tr("Live-Szenen und echte 4K-Aufnahmen", "Live scenes and real 4K footage") + " (${clips.ready().size}/${SpaceClips.ALL.size})"
         Glyph.INPUT -> devices.inputSummary()
-        Glyph.PROJECTOR -> "Trapezkorrektur, Helligkeit, Ton, Bildschirmschoner"
+        Glyph.PROJECTOR -> tr("Trapezkorrektur, Helligkeit, Ton, Bildschirmschoner", "Keystone, brightness, sound, screensaver")
         Glyph.WIFI -> devices.wifiStatus()
-        Glyph.BLUETOOTH -> "Fernbedienung, Kopfhörer, Lautsprecher"
-        Glyph.SETTINGS -> "Alle Android-Einstellungen"
-        Glyph.LUMEN -> "Szene, Standby, Begrüßung"
+        Glyph.BLUETOOTH -> tr("Fernbedienung, Kopfhörer, Lautsprecher", "Remote, headphones, speakers")
+        Glyph.SETTINGS -> tr("Alle Android-Einstellungen", "All Android settings")
+        Glyph.LUMEN -> tr("Szene, Standby, Begrüßung, Sprache", "Scene, standby, greeting, language")
     }
 
     private fun openSettings() {
@@ -751,7 +788,8 @@ class MainActivity : Activity(), SettingsPanel.Host {
         }
         chip.visibility = View.VISIBLE
         chipIcon.kind = WeatherIconView.kindFor(w.now.code, w.now.isDay)
-        val top = Briefing.build(LocalDateTime.now(), w, weather.state, Sky.moonLight(System.currentTimeMillis())).firstOrNull()
+        val top = Briefing.build(LocalDateTime.now(), w, weather.state, Sky.moonLight(System.currentTimeMillis()), germany = weather.inGermany)
+            .firstOrNull()
         chipText.text = "${Weather.deg(w.now.temp)}  ${Weather.describe(w.now.code, w.now.isDay)}" + (top?.let { "  ·  ${it.title}" } ?: "")
         if (showcase.active) showcaseOverlay.tick(LocalDateTime.now(), w, animate = false)
     }
@@ -759,7 +797,7 @@ class MainActivity : Activity(), SettingsPanel.Host {
     private fun updateClock(animate: Boolean) {
         val now = LocalDateTime.now()
         clock.setTime("%02d:%02d".format(now.hour, now.minute), animate)
-        date.text = now.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY))
+        date.text = Lang.dateLine(now)
         if (showcase.active) showcaseOverlay.tick(now, weather.current(), animate)
     }
 
@@ -807,10 +845,29 @@ class MainActivity : Activity(), SettingsPanel.Host {
         overlays.openCard(currentFocus) { input.show(title, current, hint, check, done) }
 
     override fun findPlace(name: String, answer: (String?) -> Unit) = weather.findPlace(name) { r ->
-        answer(if (r == WeatherRepo.Lookup.NOT_FOUND) "„$name“ nicht gefunden. Schreibweise prüfen oder leer lassen für den Standort des Projektors." else null)
+        answer(
+            if (r == WeatherRepo.Lookup.NOT_FOUND) tr(
+                "„$name“ nicht gefunden. Schreibweise prüfen oder leer lassen für den Standort des Projektors.",
+                "“$name” not found. Check the spelling, or leave it empty for the projector's location.",
+            ) else null,
+        )
     }
 
     override fun placeChanged() = weather.refresh(force = true)
+
+    override fun languageChanged() {
+        // a short pause, so stepping through the languages does not rebuild the screen at every step
+        main.removeCallbacks(applyLanguage)
+        main.postDelayed(applyLanguage, 900)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (rebuilding) {
+            outState.putBoolean(KEY_REBUILT, true)
+            outState.putBoolean(KEY_REOPEN_SETTINGS, reopenSettings)
+        }
+    }
 
     override fun spaceClipsChanged() = startClipDownloads()
 
@@ -823,11 +880,12 @@ class MainActivity : Activity(), SettingsPanel.Host {
     override fun clipStatus(): String {
         val n = clips.ready().size
         val all = SpaceClips.ALL.size
-        return if (n == all) "Alle $all Videos bereit (James Webb, Hubble)" else "$n von $all Videos geladen, der Rest lädt im Hintergrund"
+        return if (n == all) tr("Alle $all Videos bereit (James Webb, Hubble)", "All $all videos ready (James Webb, Hubble)")
+        else tr("$n von $all Videos geladen, der Rest lädt im Hintergrund", "$n of $all videos loaded, the rest is loading in the background")
     }
 
     override fun placeStatus(): String =
-        if (weather.place.isNotEmpty()) "Aktuell: ${weather.place}" else "Standort des Projektors"
+        if (weather.place.isNotEmpty()) tr("Aktuell: ", "Now: ") + weather.place else tr("Standort des Projektors", "The projector's location")
 
     private fun startClipDownloads() {
         if (prefs.spaceClips) clips.start()
@@ -852,6 +910,8 @@ class MainActivity : Activity(), SettingsPanel.Host {
 
     private companion object {
         const val ACTION_COMMAND = "app.lumen.launcher.CMD"
+        const val KEY_REBUILT = "rebuilt"
+        const val KEY_REOPEN_SETTINGS = "reopenSettings"
         const val LONG_AWAY = 15 * 60_000L
         /** Four hours without input is the longest the showcase keeps the lamp on. */
         const val MAX_AWAKE = 4 * 60 * 60_000L

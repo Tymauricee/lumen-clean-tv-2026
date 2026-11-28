@@ -1,12 +1,20 @@
 package app.lumen.launcher
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 
 class HolidaysTest {
+
+    @Before
+    fun german() { Lang.mode = Language.DE }
+
+    @After
+    fun reset() { Lang.mode = Language.AUTO }
 
     @Test
     fun easterSundays() {
@@ -47,5 +55,13 @@ class HolidaysTest {
         assertEquals("NW", Holidays.stateCode("North Rhine-Westphalia"))
         assertEquals("BY", Holidays.stateCode(" Bavaria "))
         assertNull(Holidays.stateCode("Bretagne"))
+    }
+
+    @Test
+    fun namesInEnglish() {
+        Lang.mode = Language.EN
+        assertEquals("Christmas Day", Holidays.on(LocalDate.of(2026, 12, 25), null)?.name)
+        assertEquals("Corpus Christi", Holidays.on(LocalDate.of(2026, 6, 4), "North Rhine-Westphalia")?.name)
+        assertEquals("Day of Repentance and Prayer", Holidays.on(LocalDate.of(2026, 11, 18), "Saxony")?.name)
     }
 }

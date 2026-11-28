@@ -190,6 +190,11 @@ open class GlassPanel(context: Context, private val widthDp: Int, private val gr
         rows.getChildAt(0)?.requestFocus()
     }
 
+    /** Focus on the last row, e.g. the language after the screen was rebuilt in it. */
+    fun focusLast() {
+        rows.getChildAt(rows.childCount - 1)?.requestFocus()
+    }
+
     override fun close() {
         if (!opening) return
         opening = false
@@ -245,8 +250,8 @@ class GlassInput(context: Context) : FrameLayout(context), Modal {
         inputType = InputType.TYPE_CLASS_TEXT
         imeOptions = EditorInfo.IME_ACTION_DONE
     }
-    private val save = GlassButton(context, "Speichern") { commit() }
-    private val cancel = GlassButton(context, "Abbrechen") { close() }
+    private val save = GlassButton(context, tr("Speichern", "Save")) { commit() }
+    private val cancel = GlassButton(context, tr("Abbrechen", "Cancel")) { close() }
     private val note = context.label(9.5f, NOTE)
     private var done: ((String) -> Unit)? = null
     private var check: ((String, (String?) -> Unit) -> Unit)? = null
@@ -301,7 +306,7 @@ class GlassInput(context: Context) : FrameLayout(context), Modal {
         val c = check
         if (c == null || v.isEmpty()) { finish(v); return }
         val t = token
-        say("Suche „$v“ …", error = false)
+        say(tr("Suche „$v“ …", "Looking up “$v” …"), error = false)
         c(v) { error ->
             if (!opening || t != token) return@c   // closed or reopened meanwhile
             if (error == null) finish(v) else { say(error, error = true); field.requestFocus() }
@@ -334,7 +339,7 @@ class GlassInput(context: Context) : FrameLayout(context), Modal {
 
     private companion object {
         const val NOTE = 0x80FFFFFF.toInt()
-        const val HINT = "✓ auf der Tastatur oder „Speichern“ · Zurück bricht ab"
+        val HINT get() = tr("✓ auf der Tastatur oder „Speichern“ · Zurück bricht ab", "✓ on the keyboard or “Save” · Back cancels")
     }
 }
 
@@ -355,17 +360,22 @@ class SettingsPanel(context: Context, private val prefs: Prefs, private val host
         fun openSystem(action: String)
         fun clipStatus(): String
         fun placeStatus(): String
+        /** The language setting changed; the screen is rebuilt in it shortly after. */
+        fun languageChanged()
     }
 
     fun rebuild() {
         header.text = "Lumen"
         rows.removeAllViews()
         footer.visibility = VISIBLE
-        footer.text = "Wetter: Open-Meteo.com · Weltraumvideos: ESA/Webb und ESA/Hubble, CC BY 4.0"
+        footer.text = tr(
+            "Wetter: Open-Meteo.com · Weltraumvideos: ESA/Webb und ESA/Hubble, CC BY 4.0",
+            "Weather: Open-Meteo.com · Space videos: ESA/Webb and ESA/Hubble, CC BY 4.0",
+        )
 
         val scenes = Scene.values()
         lateinit var bg: GlassRow
-        bg = row("Hintergrund", prefs.homeScene.title, "Live-Szene auf dem Startbildschirm")
+        bg = row(tr("Hintergrund", "Background"), prefs.homeScene.title, tr("Live-Szene auf dem Startbildschirm", "Live scene on the home screen"))
         fun cycleScene(step: Int) {
             val i = Math.floorMod(prefs.homeScene.ordinal + step, scenes.size)
             prefs.homeScene = scenes[i]
@@ -375,9 +385,12 @@ class SettingsPanel(context: Context, private val prefs: Prefs, private val host
         bg.onLeft = { cycleScene(-1) }; bg.onRight = { cycleScene(1) }; bg.onOk = { cycleScene(1) }
 
         val minutes = intArrayOf(1, 3, 5, 10, 15, 30, 0)
-        fun minLabel(m: Int) = if (m == 0) "Aus" else "$m Min."
+        fun minLabel(m: Int) = if (m == 0) tr("Aus", "Off") else tr("$m Min.", "$m min")
         lateinit var standby: GlassRow
-        standby = row("Standby-Show nach", minLabel(prefs.standbyMinutes), "Ohne Eingabe startet der Showcase")
+        standby = row(
+            tr("Standby-Show nach", "Standby show after"), minLabel(prefs.standbyMinutes),
+            tr("Ohne Eingabe startet der Showcase", "Starts the showcase when the remote is idle"),
+        )
         fun cycleMin(step: Int) {
             val i = Math.floorMod(minutes.indexOf(prefs.standbyMinutes).coerceAtLeast(0) + step, minutes.size)
             prefs.standbyMinutes = minutes[i]
@@ -385,38 +398,78 @@ class SettingsPanel(context: Context, private val prefs: Prefs, private val host
         }
         standby.onLeft = { cycleMin(-1) }; standby.onRight = { cycleMin(1) }; standby.onOk = { cycleMin(1) }
 
-        toggle("Live-Szenen im Showcase", "Galaxie, Polarlicht, Kosmos", { prefs.liveActs }) { prefs.liveActs = it }
-        toggle("Weltraum in 4K", host.clipStatus(), { prefs.spaceClips }) { prefs.spaceClips = it; host.spaceClipsChanged() }
-        toggle("Eigene Videos", "Ordner „Lumen“ auf USB-Stick oder Speicher", { prefs.ownClips }) { prefs.ownClips = it }
-        toggle("Begrüßung beim Einschalten", "Mit Wetter und dem Wichtigsten für heute", { prefs.greeting }) { prefs.greeting = it }
+        toggle(tr("Live-Szenen im Showcase", "Live scenes in the showcase"), tr("Galaxie, Polarlicht, Kosmos", "Galaxy, aurora, cosmos"), { prefs.liveActs }) { prefs.liveActs = it }
+        toggle(tr("Weltraum in 4K", "Space in 4K"), host.clipStatus(), { prefs.spaceClips }) { prefs.spaceClips = it; host.spaceClipsChanged() }
+        toggle(
+            tr("Eigene Videos", "Your own videos"),
+            tr("Ordner „Lumen“ auf USB-Stick oder Speicher", "A folder named “Lumen” on a USB stick or the storage"),
+            { prefs.ownClips },
+        ) { prefs.ownClips = it }
+        toggle(
+            tr("Begrüßung beim Einschalten", "Greeting when switched on"),
+            tr("Mit Wetter und dem Wichtigsten für heute", "With the weather and what matters today"),
+            { prefs.greeting },
+        ) { prefs.greeting = it }
 
         lateinit var nameRow: GlassRow
-        nameRow = row("Name", prefs.name.ifEmpty { "–" }, "Für die Begrüßung") {
-            host.editText("Name", prefs.name, "Vorname", null) { prefs.name = it; nameRow.value.text = it.ifEmpty { "–" } }
+        nameRow = row("Name", prefs.name.ifEmpty { "–" }, tr("Für die Begrüßung", "For the greeting")) {
+            host.editText("Name", prefs.name, tr("Vorname", "First name"), null) { prefs.name = it; nameRow.value.text = it.ifEmpty { "–" } }
         }
+        val auto = tr("Automatisch", "Automatic")
         lateinit var placeRow: GlassRow
-        placeRow = row("Ort fürs Wetter", prefs.city.ifEmpty { "Automatisch" }, host.placeStatus()) {
-            host.editText("Ort fürs Wetter (leer = automatisch)", prefs.city, "z. B. Köln", host::findPlace) {
+        placeRow = row(tr("Ort fürs Wetter", "Place for the weather"), prefs.city.ifEmpty { auto }, host.placeStatus()) {
+            host.editText(
+                tr("Ort fürs Wetter (leer = automatisch)", "Place for the weather (empty = automatic)"),
+                prefs.city, tr("z. B. Köln", "e.g. London"), host::findPlace,
+            ) {
                 prefs.city = it
-                placeRow.value.text = it.ifEmpty { "Automatisch" }
+                placeRow.value.text = it.ifEmpty { auto }
                 host.placeChanged()
             }
         }
-        toggle("Klänge", "Leise Töne beim Navigieren", { prefs.sounds }) { prefs.sounds = it }
+        toggle(tr("Klänge", "Sounds"), tr("Leise Töne beim Navigieren", "Soft tones while you navigate"), { prefs.sounds }) { prefs.sounds = it }
         val hidden = host.hiddenCount()
-        row("Ausgeblendete Apps", if (hidden == 0) "Keine" else "$hidden ›", "OK lange auf einer App blendet sie aus") {
+        row(
+            tr("Ausgeblendete Apps", "Hidden apps"), if (hidden == 0) tr("Keine", "None") else "$hidden ›",
+            tr("OK lange auf einer App blendet sie aus", "Hold OK on an app to hide it"),
+        ) {
             if (host.hiddenCount() > 0) host.showHiddenApps()
         }
-        row("Showcase jetzt starten", "›") { host.startShowcase() }
-        row("Begrüßung jetzt zeigen", "›") { host.showGreetingNow() }
-        row("Datum & Uhrzeit", "›", "Zeitzone: ${java.util.TimeZone.getDefault().id}") { host.openSystem(android.provider.Settings.ACTION_DATE_SETTINGS) }
-        row("Bildschirmschoner", "›", "Lumen Showcase als Bildschirmschoner wählen") { host.openSystem("android.settings.DREAM_SETTINGS") }
+        row(tr("Showcase jetzt starten", "Start the showcase now"), "›") { host.startShowcase() }
+        row(tr("Begrüßung jetzt zeigen", "Show the greeting now"), "›") { host.showGreetingNow() }
+        row(tr("Datum & Uhrzeit", "Date & time"), "›", tr("Zeitzone: ", "Time zone: ") + java.util.TimeZone.getDefault().id) {
+            host.openSystem(android.provider.Settings.ACTION_DATE_SETTINGS)
+        }
+        row(tr("Bildschirmschoner", "Screensaver"), "›", tr("Lumen Showcase als Bildschirmschoner wählen", "Choose Lumen Showcase as the screensaver")) {
+            host.openSystem("android.settings.DREAM_SETTINGS")
+        }
+
+        // named in both languages, so it can be found from either
+        fun langLabel(l: Language) = when (l) {
+            Language.AUTO -> auto
+            Language.DE -> "Deutsch"
+            Language.EN -> "English"
+        }
+        val system = java.util.Locale.getDefault().let { it.getDisplayLanguage(it) }.replaceFirstChar { it.uppercase() }
+        lateinit var lang: GlassRow
+        lang = row(
+            tr("Sprache · Language", "Language · Sprache"), langLabel(prefs.language),
+            tr("Automatisch: wie das System ($system)", "Automatic: like the system ($system)"),
+        )
+        fun cycleLang(step: Int) {
+            val all = Language.values()
+            prefs.language = all[Math.floorMod(prefs.language.ordinal + step, all.size)]
+            lang.value.text = langLabel(prefs.language)
+            host.languageChanged()
+        }
+        lang.onLeft = { cycleLang(-1) }; lang.onRight = { cycleLang(1) }; lang.onOk = { cycleLang(1) }
     }
 
     private fun toggle(t: String, det: String, get: () -> Boolean, set: (Boolean) -> Unit) {
         lateinit var r: GlassRow
-        r = row(t, if (get()) "An" else "Aus", det)
-        val flip = { set(!get()); r.value.text = if (get()) "An" else "Aus" }
+        fun onOff() = if (get()) tr("An", "On") else tr("Aus", "Off")
+        r = row(t, onOff(), det)
+        val flip = { set(!get()); r.value.text = onOff() }
         r.onOk = flip; r.onLeft = flip; r.onRight = flip
     }
 }

@@ -133,8 +133,7 @@
 
             <TextView
                 android:id="@+id/favLabel"
-                style="@style/SectionLabel"
-                android:text="@string/section_favorites" />
+                style="@style/SectionLabel" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/favRow"
@@ -145,8 +144,7 @@
             <TextView
                 android:id="@+id/appsLabel"
                 style="@style/SectionLabel"
-                android:layout_marginTop="4dp"
-                android:text="@string/section_apps" />
+                android:layout_marginTop="4dp" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/appsRow"

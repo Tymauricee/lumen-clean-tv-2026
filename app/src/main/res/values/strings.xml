@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Everything Lumen says on screen is in German and English in the code (tr() in Lang.kt), so the
+     language can follow the Lumen settings instead of only the system. These names are the same in both. -->
 <resources>
     <string name="app_name">Lumen</string>
     <string name="dream_name">Lumen Showcase</string>
-    <string name="section_favorites">Favoriten</string>
-    <string name="section_apps">Alle Apps</string>
-    <string name="no_inputs">Kein HDMI-Eingang gefunden</string>
-    <string name="launch_failed">App konnte nicht gestartet werden</string>
-    <string name="fav_added">%1$s zu Favoriten hinzugefügt</string>
-    <string name="fav_removed">%1$s aus Favoriten entfernt</string>
 </resources>

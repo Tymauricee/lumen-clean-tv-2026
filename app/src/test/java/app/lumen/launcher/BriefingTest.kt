@@ -1,13 +1,22 @@
 package app.lumen.launcher
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 class BriefingTest {
+
+    @Before
+    fun german() { Lang.mode = Language.DE }
+
+    @After
+    fun reset() { Lang.mode = Language.AUTO }
 
     private fun hour(t: String, temp: Double = 18.0, code: Int = 1, gust: Double = 10.0, cloud: Int = 20, pop: Int = 0) =
         Weather.Hour(LocalDateTime.parse(t), temp, temp, pop, 0.0, code, gust, 0.0, cloud)
@@ -98,5 +107,47 @@ class BriefingTest {
         val hints = Briefing.build(now, weather(hours, listOf(day("2026-12-24", max = -1.0))), "Nordrhein-Westfalen", .5)
         assertEquals(3, hints.size)
         assertTrue(hints.zipWithNext().all { (a, b) -> a.score >= b.score })
+    }
+
+    @Test
+    fun englishPutsTomorrowLast() {
+        Lang.mode = Language.EN
+        val now = LocalDateTime.parse("2026-07-01T21:00")
+        val hints = Briefing.build(now, weather(allDay("2026-07-02", gust = 70.0), listOf(day("2026-07-02"))), null, .3)
+        assertTrue(hints.joinToString { it.title }, hints.any { it.title == "Gale-force gusts up to 70 km/h tomorrow" })
+        val snow = (6..22).map { hour("2026-01-15T%02d:00".format(it), temp = 0.5, code = if (it in 8..12) 73 else 3, pop = 80) }
+        val morning = Briefing.build(LocalDateTime.parse("2026-01-15T07:00"), weather(snow, listOf(day("2026-01-15", max = 2.0))), null, .3)
+        assertTrue(morning.joinToString { it.title }, morning.any { it.title == "Snow from 8:00" })
+        val shop = Briefing.build(LocalDateTime.parse("2026-11-28T10:00"), null, null, .3).first { it.topic == "Shopping" }
+        assertEquals("Shop today", shop.title)
+        assertEquals("Tomorrow is Sunday", shop.detail)
+    }
+
+    @Test
+    fun outsideGermanyNoShopHoursOrGermanHolidays() {
+        // a Saturday, and German Unity Day: neither matters in London
+        val saturday = Briefing.build(LocalDateTime.parse("2026-11-28T10:00"), null, null, .3, germany = false)
+        assertTrue(saturday.joinToString { it.title }, saturday.none { it.topic == "Einkauf" })
+        val unity = Briefing.build(LocalDateTime.parse("2026-10-03T10:00"), null, null, .3, germany = false)
+        assertTrue(unity.joinToString { it.title }, unity.none { it.topic == "Feiertag" })
+        val greeting = Greeter.pick(LocalDateTime.parse("2026-10-03T10:00"), null, "", null, emptyList(), germany = false)
+        assertTrue(greeting.key, greeting.key != "hol")
+    }
+
+    @Test
+    fun clocksChangeByTheDeviceZone() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val newYork = ZoneId.of("America/New_York")
+        // Europe: the last Sunday of March is 29 March 2026, clocks go forward
+        val spring = Briefing.build(LocalDateTime.parse("2026-03-28T10:00"), null, null, .3, zone = berlin).first { it.topic == "Kalender" }
+        assertEquals("Uhren eine Stunde vor", spring.detail)
+        // the US changed three weeks earlier, on 8 March
+        assertTrue(Briefing.build(LocalDateTime.parse("2026-03-28T10:00"), null, null, .3, zone = newYork).none { it.topic == "Kalender" })
+        assertTrue(Briefing.build(LocalDateTime.parse("2026-03-07T10:00"), null, null, .3, zone = newYork).any { it.topic == "Kalender" })
+        // autumn in Europe: 25 October, back
+        val autumn = Briefing.build(LocalDateTime.parse("2026-10-24T10:00"), null, null, .3, zone = berlin).first { it.topic == "Kalender" }
+        assertEquals("Uhren eine Stunde zurück", autumn.detail)
+        // a zone without daylight saving time never gets the hint
+        assertTrue(Briefing.build(LocalDateTime.parse("2026-03-28T10:00"), null, null, .3, zone = ZoneId.of("America/Phoenix")).none { it.topic == "Kalender" })
     }
 }

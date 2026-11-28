@@ -17,8 +17,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.min
 
 /**
@@ -161,7 +159,7 @@ class GreetingOverlay(context: Context) : FrameLayout(context) {
         content.alpha = 1f
         content.translationY = 0f
 
-        kicker.text = now.format(DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMANY))
+        kicker.text = Lang.dateLine(now)
         enter(kicker, 200)
         title.play(greeting, 420)
 
@@ -170,10 +168,10 @@ class GreetingOverlay(context: Context) : FrameLayout(context) {
             weatherRow.visibility = VISIBLE
             wIcon.kind = WeatherIconView.kindFor(w.now.code, w.now.isDay)
             wTemp.text = Weather.deg(w.now.temp)
-            wDesc.text = Weather.describe(w.now.code, w.now.isDay) + "  ·  gefühlt " + Weather.deg(w.now.feels)
+            wDesc.text = Weather.describe(w.now.code, w.now.isDay) + tr("  ·  gefühlt ", "  ·  feels like ") + Weather.deg(w.now.feels)
             val day = w.day(now.toLocalDate())
             wMore.text = listOfNotNull(
-                day?.let { "${Weather.deg(it.min)} bis ${Weather.deg(it.max)}" },
+                day?.let { tr("${Weather.deg(it.min)} bis ${Weather.deg(it.max)}", "${Weather.deg(it.min)} to ${Weather.deg(it.max)}") },
                 place.takeIf { it.isNotEmpty() },
             ).joinToString("  ·  ")
             enter(weatherRow, after)

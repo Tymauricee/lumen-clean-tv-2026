@@ -3,6 +3,7 @@ package app.lumen.launcher
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
@@ -21,26 +22,30 @@ object Holidays {
         val st = stateCode(stateName)
         val e = easter(year)
         val list = mutableListOf(
-            Holiday(LocalDate.of(year, 1, 1), "Neujahr"),
-            Holiday(e.minusDays(2), "Karfreitag"),
-            Holiday(e.plusDays(1), "Ostermontag"),
-            Holiday(LocalDate.of(year, 5, 1), "Tag der Arbeit"),
-            Holiday(e.plusDays(39), "Christi Himmelfahrt"),
-            Holiday(e.plusDays(50), "Pfingstmontag"),
-            Holiday(LocalDate.of(year, 10, 3), "Tag der Deutschen Einheit"),
-            Holiday(LocalDate.of(year, 12, 25), "1. Weihnachtstag"),
-            Holiday(LocalDate.of(year, 12, 26), "2. Weihnachtstag"),
+            Holiday(LocalDate.of(year, 1, 1), tr("Neujahr", "New Year's Day")),
+            Holiday(e.minusDays(2), tr("Karfreitag", "Good Friday")),
+            Holiday(e.plusDays(1), tr("Ostermontag", "Easter Monday")),
+            Holiday(LocalDate.of(year, 5, 1), tr("Tag der Arbeit", "May Day")),
+            Holiday(e.plusDays(39), tr("Christi Himmelfahrt", "Ascension Day")),
+            Holiday(e.plusDays(50), tr("Pfingstmontag", "Whit Monday")),
+            Holiday(LocalDate.of(year, 10, 3), tr("Tag der Deutschen Einheit", "German Unity Day")),
+            Holiday(LocalDate.of(year, 12, 25), tr("1. Weihnachtstag", "Christmas Day")),
+            Holiday(LocalDate.of(year, 12, 26), tr("2. Weihnachtstag", "Boxing Day")),
         )
         if (st != null) {
-            if (st in setOf("BW", "BY", "ST")) list += Holiday(LocalDate.of(year, 1, 6), "Heilige Drei Könige")
-            if (st in setOf("BE", "MV")) list += Holiday(LocalDate.of(year, 3, 8), "Frauentag")
-            if (st in setOf("BW", "BY", "HE", "NW", "RP", "SL")) list += Holiday(e.plusDays(60), "Fronleichnam")
+            if (st in setOf("BW", "BY", "ST")) list += Holiday(LocalDate.of(year, 1, 6), tr("Heilige Drei Könige", "Epiphany"))
+            if (st in setOf("BE", "MV")) list += Holiday(LocalDate.of(year, 3, 8), tr("Frauentag", "Women's Day"))
+            if (st in setOf("BW", "BY", "HE", "NW", "RP", "SL")) list += Holiday(e.plusDays(60), tr("Fronleichnam", "Corpus Christi"))
             // Bavaria: in the mostly Catholic communities, which is most of the state
-            if (st == "SL" || st == "BY") list += Holiday(LocalDate.of(year, 8, 15), "Mariä Himmelfahrt")
-            if (st == "TH") list += Holiday(LocalDate.of(year, 9, 20), "Weltkindertag")
-            if (st in setOf("BB", "HB", "HH", "MV", "NI", "SN", "ST", "SH", "TH")) list += Holiday(LocalDate.of(year, 10, 31), "Reformationstag")
-            if (st in setOf("BW", "BY", "NW", "RP", "SL")) list += Holiday(LocalDate.of(year, 11, 1), "Allerheiligen")
-            if (st == "SN") list += Holiday(LocalDate.of(year, 11, 23).with(TemporalAdjusters.previous(DayOfWeek.WEDNESDAY)), "Buß- und Bettag")
+            if (st == "SL" || st == "BY") list += Holiday(LocalDate.of(year, 8, 15), tr("Mariä Himmelfahrt", "Assumption Day"))
+            if (st == "TH") list += Holiday(LocalDate.of(year, 9, 20), tr("Weltkindertag", "Children's Day"))
+            if (st in setOf("BB", "HB", "HH", "MV", "NI", "SN", "ST", "SH", "TH")) {
+                list += Holiday(LocalDate.of(year, 10, 31), tr("Reformationstag", "Reformation Day"))
+            }
+            if (st in setOf("BW", "BY", "NW", "RP", "SL")) list += Holiday(LocalDate.of(year, 11, 1), tr("Allerheiligen", "All Saints' Day"))
+            if (st == "SN") {
+                list += Holiday(LocalDate.of(year, 11, 23).with(TemporalAdjusters.previous(DayOfWeek.WEDNESDAY)), tr("Buß- und Bettag", "Day of Repentance and Prayer"))
+            }
         }
         return list
     }
@@ -86,64 +91,95 @@ object Holidays {
  * night sky). No advice-giving, no filler.
  */
 object Briefing {
+    private val WEATHER get() = tr("Wetter", "Weather")
+    private val SEVERE get() = tr("Unwetter", "Severe weather")
+    private val SHOPPING get() = tr("Einkauf", "Shopping")
+    private val SKY get() = tr("Himmel", "Sky")
 
-    fun build(now: LocalDateTime, w: Weather?, state: String?, moonLight: Double): List<Hint> {
+    /**
+     * [germany]: the place is in Germany, so its holidays and Sunday shop hours apply.
+     * [zone]: the device's time zone, whose rules say when the clocks change.
+     */
+    fun build(
+        now: LocalDateTime, w: Weather?, state: String?, moonLight: Double,
+        germany: Boolean = true, zone: ZoneId = ZoneId.systemDefault(),
+    ): List<Hint> {
         val out = mutableListOf<Hint>()
         val today = now.toLocalDate()
         val tomorrowMode = now.hour >= 18
         val day = if (tomorrowMode) today.plusDays(1) else today
-        val pre = if (tomorrowMode) "Morgen" else "Heute"
 
-        if (w != null) weather(out, now, w, day, pre, tomorrowMode)
-        errands(out, now, state)
-        calendar(out, now)
+        if (w != null) weather(out, now, w, day, tomorrowMode)
+        if (germany) errands(out, now, state)
+        calendar(out, now, zone)
         if (w != null) sky(out, now, w, moonLight)
 
         if (out.isEmpty() && w != null) {
             val d = w.day(day)
             if (d != null && d.max in 15.0..25.0 && d.pop < 30) {
-                out += Hint("Wetter", "${Weather.describe(d.code)}, bis ${Weather.deg(d.max)}", "", 20)
+                val sky = Weather.describe(d.code)
+                out += Hint(WEATHER, tr("$sky, bis ${Weather.deg(d.max)}", "$sky, up to ${Weather.deg(d.max)}"), "", 20)
             } else if (d?.sunrise != null && d.sunset != null) {
                 val mins = (d.daylight / 60).roundToInt()
-                out += Hint("Himmel", "${mins / 60} Std. ${mins % 60} Min. Tageslicht", "Sonne ${hm(d.sunrise)} bis ${hm(d.sunset)}", 10)
+                out += Hint(
+                    SKY,
+                    tr("${mins / 60} Std. ${mins % 60} Min. Tageslicht", "${mins / 60} h ${mins % 60} min of daylight"),
+                    tr("Sonne ${hm(d.sunrise)} bis ${hm(d.sunset)}", "Sun ${hm(d.sunrise)} to ${hm(d.sunset)}"),
+                    10,
+                )
             }
         }
         return out.sortedByDescending { it.score }.take(3)
     }
 
-    private fun weather(out: MutableList<Hint>, now: LocalDateTime, w: Weather, day: LocalDate, pre: String, tomorrowMode: Boolean) {
+    private fun weather(out: MutableList<Hint>, now: LocalDateTime, w: Weather, day: LocalDate, tomorrowMode: Boolean) {
         val from = if (tomorrowMode) 6 else maxOf(now.hour, 6)
         val window = w.hours.filter { it.time.toLocalDate() == day && it.time.hour in from..22 }
         if (window.isEmpty()) return
         val d = w.day(day)
-        val when_ = if (tomorrowMode) "Morgen " else ""
+        // German puts "Morgen" first, English "tomorrow" last
+        fun on(de: String, en: String) = when {
+            Lang.de -> if (tomorrowMode) "Morgen $de" else de
+            else -> if (tomorrowMode) "$en tomorrow" else en
+        }
+        fun at(h: Weather.Hour) = Lang.hour(h.time.hour)
 
         // severe weather first
         window.firstOrNull { Weather.isStorm(it.code) }?.let {
-            out += Hint("Unwetter", "${when_}Gewitter ab ${it.time.hour} Uhr", "Fenster schließen", 88)
+            out += Hint(SEVERE, on("Gewitter ab ${at(it)}", "Thunderstorms from ${at(it)}"), tr("Fenster schließen", "Close the windows"), 88)
         }
         val gust = window.maxOf { it.gust }
-        if (gust >= 65) out += Hint("Unwetter", "${when_}Sturmböen bis ${gust.roundToInt()} km/h", "Lose Gegenstände draußen sichern", 84)
-        else if (gust >= 45) out += Hint("Wetter", "${when_}Böen bis ${gust.roundToInt()} km/h", "", 38)
+        val gusts = Units.speed(gust)
+        if (gust >= 65) {
+            out += Hint(SEVERE, on("Sturmböen bis $gusts", "Gale-force gusts up to $gusts"), tr("Lose Gegenstände draußen sichern", "Secure loose things outside"), 84)
+        } else if (gust >= 45) {
+            out += Hint(WEATHER, on("Böen bis $gusts", "Gusts up to $gusts"), "", 38)
+        }
 
         // precipitation
         val snowy = window.filter { Weather.isSnow(it.code) }
         if (snowy.isNotEmpty()) {
-            out += Hint("Wetter", "${when_}Schnee ab ${snowy.first().time.hour} Uhr", "Glatte Wege möglich", 82)
+            out += Hint(WEATHER, on("Schnee ab ${at(snowy.first())}", "Snow from ${at(snowy.first())}"), tr("Glatte Wege möglich", "Paths may be slippery"), 82)
         }
         // rain only: a snowy hour with a lot of precipitation is not "Regen"
         val wet = window.filter { !Weather.isSnow(it.code) && (Weather.isRain(it.code) || it.precip >= .3) && it.pop >= 45 }
         if (wet.isNotEmpty() && snowy.size < wet.size) {
             val raining = !tomorrowMode && Weather.isRain(w.now.code)
             val maxPop = wet.maxOf { it.pop }
+            val chance = tr("$maxPop % Wahrscheinlichkeit", "$maxPop% chance")
             out += when {
                 raining -> {
                     val dry = window.firstOrNull { it.time.isAfter(now) && it.pop < 30 && !Weather.isRain(it.code) }
-                    Hint("Wetter", "Es regnet", if (dry != null) "Trocken ab etwa ${dry.time.hour} Uhr" else "Bis in den Abend", 80)
+                    val detail = if (dry != null) tr("Trocken ab etwa ${at(dry)}", "Dry from about ${at(dry)}") else tr("Bis in den Abend", "Until the evening")
+                    Hint(WEATHER, tr("Es regnet", "It's raining"), detail, 80)
                 }
-                wet.size > window.size * .6 -> Hint("Wetter", "$pre Regen über den Tag", "$maxPop % Wahrscheinlichkeit", 80)
-                !tomorrowMode && wet.first().time.hour <= now.hour + 1 -> Hint("Wetter", "Regen in der nächsten Stunde", "$maxPop % Wahrscheinlichkeit", 80)
-                else -> Hint("Wetter", "${when_}Regen ab ${wet.first().time.hour} Uhr", "$maxPop % Wahrscheinlichkeit", 80)
+                wet.size > window.size * .6 -> Hint(
+                    WEATHER,
+                    if (tomorrowMode) tr("Morgen Regen über den Tag", "Rain through the day tomorrow") else tr("Heute Regen über den Tag", "Rain through the day"),
+                    chance, 80,
+                )
+                !tomorrowMode && wet.first().time.hour <= now.hour + 1 -> Hint(WEATHER, tr("Regen in der nächsten Stunde", "Rain within the hour"), chance, 80)
+                else -> Hint(WEATHER, on("Regen ab ${at(wet.first())}", "Rain from ${at(wet.first())}"), chance, 80)
             }
         }
 
@@ -151,39 +187,43 @@ object Briefing {
         val morning = window.filter { it.time.hour in 6..10 }
         val minMorning = morning.minOfOrNull { it.temp } ?: 99.0
         if (minMorning <= .5 && (wet.isNotEmpty() || snowy.isNotEmpty() || (d?.precip ?: 0.0) > .2)) {
-            out += Hint("Wetter", if (tomorrowMode) "Morgen früh Glätte" else "Glätte am Morgen", "Frost auf nassen Straßen", 78)
+            val title = if (tomorrowMode) tr("Morgen früh Glätte", "Icy roads tomorrow morning") else tr("Glätte am Morgen", "Icy roads this morning")
+            out += Hint(WEATHER, title, tr("Frost auf nassen Straßen", "Frost on wet roads"), 78)
         }
 
         // temperature, by how it feels
         val feelsMin = window.minOf { it.feels }
         val feelsMax = window.maxOf { it.feels }
         val max = d?.max ?: window.maxOf { it.temp }
+        val high = tr("Höchstens ${Weather.deg(max)}", "High of ${Weather.deg(max)}")
         when {
-            max <= 0 -> out += Hint("Wetter", "${when_}Dauerfrost", "Höchstens ${Weather.deg(max)}", 70)
+            max <= 0 -> out += Hint(WEATHER, on("Dauerfrost", "Below freezing all day"), high, 70)
             feelsMin <= 2 -> {
                 val cold = window.minByOrNull { it.feels }!!
                 val title = when {
-                    !tomorrowMode && cold.time.hour < 11 -> "Kalt am Morgen"
-                    !tomorrowMode && cold.time.hour >= 18 -> "Kalt am Abend"
-                    !tomorrowMode -> "Kalt"
-                    cold.time.hour < 11 -> "Morgen früh kalt"
-                    cold.time.hour >= 18 -> "Morgen Abend kalt"
-                    else -> "Morgen kalt"
+                    !tomorrowMode && cold.time.hour < 11 -> tr("Kalt am Morgen", "Cold this morning")
+                    !tomorrowMode && cold.time.hour >= 18 -> tr("Kalt am Abend", "Cold this evening")
+                    !tomorrowMode -> tr("Kalt", "Cold today")
+                    cold.time.hour < 11 -> tr("Morgen früh kalt", "Cold tomorrow morning")
+                    cold.time.hour >= 18 -> tr("Morgen Abend kalt", "Cold tomorrow evening")
+                    else -> tr("Morgen kalt", "Cold tomorrow")
                 }
-                out += Hint("Wetter", title, "Gefühlt ${Weather.deg(feelsMin)}", 62)
+                out += Hint(WEATHER, title, tr("Gefühlt ${Weather.deg(feelsMin)}", "Feels like ${Weather.deg(feelsMin)}"), 62)
             }
-            feelsMax < 12 -> out += Hint("Wetter", if (tomorrowMode) "Morgen kühl" else "Kühl", "Höchstens ${Weather.deg(max)}", 34)
+            feelsMax < 12 -> out += Hint(WEATHER, if (tomorrowMode) tr("Morgen kühl", "Cool tomorrow") else tr("Kühl", "Cool today"), high, 34)
         }
         if (max >= 30) {
-            out += Hint("Wetter", "${when_}Hitze", "Bis ${Weather.deg(max)}", 66)
+            out += Hint(WEATHER, if (tomorrowMode) tr("Morgen Hitze", "Hot tomorrow") else tr("Hitze", "Hot today"), tr("Bis ${Weather.deg(max)}", "Up to ${Weather.deg(max)}"), 66)
         } else if (max >= 25 && wet.isEmpty() && window.map { it.cloud }.average() < 50) {
-            out += Hint("Wetter", "${when_}Badewetter", "Bis ${Weather.deg(max)} und Sonne", 50)
+            out += Hint(WEATHER, on("Badewetter", "Beach weather"), tr("Bis ${Weather.deg(max)} und Sonne", "Up to ${Weather.deg(max)} and sunny"), 50)
         }
-        if ((d?.uv ?: 0.0) >= 6) {
-            out += Hint("Wetter", "${when_}UV-Index ${d!!.uv.roundToInt()}", "Sonnenschutz zur Mittagszeit", 44)
+        val uv = d?.uv ?: 0.0
+        if (uv >= 6) {
+            out += Hint(WEATHER, on("UV-Index ${uv.roundToInt()}", "UV index ${uv.roundToInt()}"), tr("Sonnenschutz zur Mittagszeit", "Sun protection around midday"), 44)
         }
         if (morning.any { it.code == 45 || it.code == 48 } && (tomorrowMode || now.hour <= 10)) {
-            out += Hint("Wetter", if (tomorrowMode) "Morgen früh Nebel" else "Nebel am Morgen", "Eingeschränkte Sicht", 42)
+            val title = if (tomorrowMode) tr("Morgen früh Nebel", "Fog tomorrow morning") else tr("Nebel am Morgen", "Fog this morning")
+            out += Hint(WEATHER, title, tr("Eingeschränkte Sicht", "Poor visibility"), 42)
         }
     }
 
@@ -194,10 +234,10 @@ object Briefing {
         val holidayToday = Holidays.on(today, state)
         // Christmas Eve and New Year's Eve close early, but not when they fall on a Sunday (closed anyway)
         if (today.monthValue == 12 && today.dayOfMonth in setOf(24, 31) && today.dayOfWeek != DayOfWeek.SUNDAY && now.hour < 14) {
-            out += Hint("Einkauf", "Läden schließen früh", "Meist um 14 Uhr", 72)
+            out += Hint(SHOPPING, tr("Läden schließen früh", "Shops close early"), tr("Meist um 14 Uhr", "Usually at 14:00"), 72)
         }
         if (holidayToday != null) {
-            out += Hint("Feiertag", holidayToday.name, "Die meisten Läden sind geschlossen", 30)
+            out += Hint(tr("Feiertag", "Holiday"), holidayToday.name, tr("Die meisten Läden sind geschlossen", "Most shops are closed"), 30)
             return
         }
         if (today.dayOfWeek == DayOfWeek.SUNDAY || now.hour >= 20) return
@@ -210,20 +250,21 @@ object Briefing {
         val detail = when {
             n >= 2 -> {
                 val names = (0 until n).mapNotNull { Holidays.on(tomorrow.plusDays(it.toLong()), state)?.name }
-                "Die nächsten $n Tage geschlossen" + if (names.isNotEmpty()) " (${names.joinToString(", ")})" else ""
+                tr("Die nächsten $n Tage geschlossen", "Closed for the next $n days") + if (names.isNotEmpty()) " (${names.joinToString(", ")})" else ""
             }
-            tomorrowHoliday != null -> "Morgen ist ${tomorrowHoliday.name}"
-            else -> "Morgen ist Sonntag"
+            tomorrowHoliday != null -> tr("Morgen ist ${tomorrowHoliday.name}", "Tomorrow is ${tomorrowHoliday.name}")
+            else -> tr("Morgen ist Sonntag", "Tomorrow is Sunday")
         }
-        out += Hint("Einkauf", "Heute einkaufen", detail, if (n >= 2 || tomorrowHoliday != null) 76 else 60)
+        out += Hint(SHOPPING, tr("Heute einkaufen", "Shop today"), detail, if (n >= 2 || tomorrowHoliday != null) 76 else 60)
     }
 
-    private fun calendar(out: MutableList<Hint>, now: LocalDateTime) {
-        val tomorrow = now.toLocalDate().plusDays(1)
-        val spring = LocalDate.of(tomorrow.year, 3, 31).with(TemporalAdjusters.lastInMonth(DayOfWeek.SUNDAY))
-        val autumn = LocalDate.of(tomorrow.year, 10, 31).with(TemporalAdjusters.lastInMonth(DayOfWeek.SUNDAY))
-        if (tomorrow == spring) out += Hint("Kalender", "Zeitumstellung heute Nacht", "Uhren eine Stunde vor", 58)
-        if (tomorrow == autumn) out += Hint("Kalender", "Zeitumstellung heute Nacht", "Uhren eine Stunde zurück", 58)
+    /** The clocks change during the coming night, by the rules of the device's own time zone. */
+    private fun calendar(out: MutableList<Hint>, now: LocalDateTime, zone: ZoneId) {
+        val next = zone.rules.nextTransition(now.atZone(zone).toInstant()) ?: return
+        val at = next.dateTimeBefore
+        if (at.toLocalDate() != now.toLocalDate().plusDays(1) || at.hour > 4) return
+        val detail = if (next.isGap) tr("Uhren eine Stunde vor", "Clocks go forward one hour") else tr("Uhren eine Stunde zurück", "Clocks go back one hour")
+        out += Hint(tr("Kalender", "Calendar"), tr("Zeitumstellung heute Nacht", "Clocks change tonight"), detail, 58)
     }
 
     fun advent(d: LocalDate): Int? {
@@ -233,13 +274,15 @@ object Briefing {
         return if (weeks in 0..3) (4 - weeks).toInt() else null
     }
 
+    private class Shower(val peak: LocalDate, val de: String, val en: String, val rate: Int)
+
     private val SHOWERS = listOf(
-        Triple(LocalDate.of(2000, 1, 3), "Quadrantiden", 80),
-        Triple(LocalDate.of(2000, 4, 22), "Lyriden", 18),
-        Triple(LocalDate.of(2000, 8, 12), "Perseiden", 100),
-        Triple(LocalDate.of(2000, 10, 21), "Orioniden", 20),
-        Triple(LocalDate.of(2000, 11, 17), "Leoniden", 15),
-        Triple(LocalDate.of(2000, 12, 14), "Geminiden", 120),
+        Shower(LocalDate.of(2000, 1, 3), "Quadrantiden", "Quadrantids", 80),
+        Shower(LocalDate.of(2000, 4, 22), "Lyriden", "Lyrids", 18),
+        Shower(LocalDate.of(2000, 8, 12), "Perseiden", "Perseids", 100),
+        Shower(LocalDate.of(2000, 10, 21), "Orioniden", "Orionids", 20),
+        Shower(LocalDate.of(2000, 11, 17), "Leoniden", "Leonids", 15),
+        Shower(LocalDate.of(2000, 12, 14), "Geminiden", "Geminids", 120),
     )
 
     private fun sky(out: MutableList<Hint>, now: LocalDateTime, w: Weather, moonLight: Double) {
@@ -252,21 +295,26 @@ object Briefing {
         }
         val clear = night.isNotEmpty() && night.map { it.cloud }.average() < 35
         if (now.hour >= 15 || now.hour < 3) {
-            for ((date, name, rate) in SHOWERS) {
-                val peak = date.withYear(evening.year)
+            for (s in SHOWERS) {
+                val peak = s.peak.withYear(evening.year)
                 if (kotlin.math.abs(ChronoUnit.DAYS.between(peak, evening)) <= 1 && clear) {
-                    out += Hint("Himmel", "$name heute Nacht", "Bis zu $rate Sternschnuppen pro Stunde, klarer Himmel", if (rate >= 80) 52 else 32)
+                    out += Hint(
+                        SKY,
+                        tr("${s.de} heute Nacht", "${s.en} tonight"),
+                        tr("Bis zu ${s.rate} Sternschnuppen pro Stunde, klarer Himmel", "Up to ${s.rate} meteors an hour, clear sky"),
+                        if (s.rate >= 80) 52 else 32,
+                    )
                 }
             }
             if (moonLight >= .97) {
-                out += Hint("Himmel", "Vollmond", if (clear) "Klarer Himmel" else "Hinter Wolken", if (clear) 34 else 12)
+                out += Hint(SKY, tr("Vollmond", "Full moon"), if (clear) tr("Klarer Himmel", "Clear sky") else tr("Hinter Wolken", "Behind clouds"), if (clear) 34 else 12)
             }
         }
         val sunset = w.day(today)?.sunset
         if (sunset != null && now.isAfter(sunset.minusMinutes(150)) && now.isBefore(sunset.minusMinutes(10))) {
             val h = w.hours.firstOrNull { it.time.hour == sunset.hour && it.time.toLocalDate() == today }
             if (h != null && h.cloud in 15..70 && !Weather.isRain(h.code)) {
-                out += Hint("Himmel", "Sonnenuntergang ${hm(sunset)}", "Gute Chancen auf Farben", 26)
+                out += Hint(SKY, tr("Sonnenuntergang ${hm(sunset)}", "Sunset at ${hm(sunset)}"), tr("Gute Chancen auf Farben", "Good chance of a colorful sky"), 26)
             }
         }
     }
@@ -281,38 +329,57 @@ object Briefing {
 object Greeter {
     class Greeting(val key: String, val title: String)
 
-    fun pick(now: LocalDateTime, w: Weather?, name: String, state: String?, recent: List<String>): Greeting {
+    private val ORDINAL = listOf("first", "second", "third", "fourth")
+
+    /** [germany]: Advent Sundays and German public holidays get their own greeting. */
+    fun pick(now: LocalDateTime, w: Weather?, name: String, state: String?, recent: List<String>, germany: Boolean = true): Greeting {
         val n = if (name.isBlank()) "" else ", ${name.trim()}"
         val d = now.toLocalDate()
         val h = now.hour
         val dow = d.dayOfWeek
 
         when {
-            d.monthValue == 1 && d.dayOfMonth == 1 -> return Greeting("ny", "Frohes neues Jahr$n.")
-            d.monthValue == 12 && d.dayOfMonth == 31 && h >= 17 -> return Greeting("nye", "Guten Rutsch$n.")
-            d.monthValue == 12 && d.dayOfMonth == 24 && h >= 14 -> return Greeting("xmas", "Frohe Weihnachten$n.")
-            d.monthValue == 12 && d.dayOfMonth in 25..26 -> return Greeting("xmas2", "Schöne Weihnachten$n.")
+            d.monthValue == 1 && d.dayOfMonth == 1 -> return Greeting("ny", tr("Frohes neues Jahr$n.", "Happy New Year$n."))
+            d.monthValue == 12 && d.dayOfMonth == 31 && h >= 17 -> return Greeting("nye", tr("Guten Rutsch$n.", "Happy New Year's Eve$n."))
+            d.monthValue == 12 && d.dayOfMonth == 24 && h >= 14 -> return Greeting("xmas", tr("Frohe Weihnachten$n.", "Merry Christmas$n."))
+            d.monthValue == 12 && d.dayOfMonth in 25..26 -> return Greeting("xmas2", tr("Schöne Weihnachten$n.", "Merry Christmas$n."))
         }
-        Briefing.advent(d)?.let { if (h in 6..20) return Greeting("adv", "Schönen $it. Advent$n.") }
-        Holidays.on(d, state)?.let { if (h in 7..20) return Greeting("hol", "Schönen Feiertag$n.") }
+        if (germany) {
+            Briefing.advent(d)?.let { if (h in 6..20) return Greeting("adv", tr("Schönen $it. Advent$n.", "Happy ${ORDINAL[it - 1]} Sunday of Advent$n.")) }
+            Holidays.on(d, state)?.let { if (h in 7..20) return Greeting("hol", tr("Schönen Feiertag$n.", "Enjoy the holiday$n.")) }
+        }
 
         val pool = mutableListOf<String>()
-        when (h) {
-            in 5..10 -> pool += listOf("Guten Morgen#.", "Guten Morgen#.", "Schönen Morgen#.")
-            in 11..17 -> pool += listOf("Guten Tag#.", "Hallo#.", "Willkommen#.")
-            in 18..22 -> {
-                pool += listOf("Guten Abend#.", "Guten Abend#.", "Schönen Abend#.")
-                if (dow == DayOfWeek.FRIDAY) pool += "Schönen Freitagabend#."
-                if (dow == DayOfWeek.SATURDAY) pool += "Schönen Samstagabend#."
-                if (dow == DayOfWeek.SUNDAY) pool += "Schönen Sonntagabend#."
+        if (Lang.de) {
+            when (h) {
+                in 5..10 -> pool += listOf("Guten Morgen#.", "Guten Morgen#.", "Schönen Morgen#.")
+                in 11..17 -> pool += listOf("Guten Tag#.", "Hallo#.", "Willkommen#.")
+                in 18..22 -> {
+                    pool += listOf("Guten Abend#.", "Guten Abend#.", "Schönen Abend#.")
+                    if (dow == DayOfWeek.FRIDAY) pool += "Schönen Freitagabend#."
+                    if (dow == DayOfWeek.SATURDAY) pool += "Schönen Samstagabend#."
+                    if (dow == DayOfWeek.SUNDAY) pool += "Schönen Sonntagabend#."
+                }
+                else -> pool += listOf("Gute Nacht#.", "Guten Abend#.")
             }
-            else -> pool += listOf("Gute Nacht#.", "Guten Abend#.")
+        } else {
+            when (h) {
+                in 5..10 -> pool += listOf("Good morning#.", "Good morning#.", "Morning#.")
+                in 11..17 -> pool += listOf(if (h < 12) "Good morning#." else "Good afternoon#.", "Hello#.", "Welcome#.")
+                in 18..22 -> {
+                    pool += listOf("Good evening#.", "Good evening#.", "Hello#.")
+                    if (dow == DayOfWeek.FRIDAY) pool += "Happy Friday#."
+                    if (dow == DayOfWeek.SATURDAY) pool += "Happy Saturday#."
+                    if (dow == DayOfWeek.SUNDAY) pool += "Happy Sunday#."
+                }
+                else -> pool += listOf("Good evening#.", "Hello#.")
+            }
         }
         if (w != null) {
             val c = w.now.code
             when {
-                Weather.isSnow(c) -> pool += "Es schneit#."
-                c <= 1 && !w.now.isDay && h !in 5..10 -> pool += "Klare Nacht#."
+                Weather.isSnow(c) -> pool += tr("Es schneit#.", "It's snowing#.")
+                c <= 1 && !w.now.isDay && h !in 5..10 -> pool += tr("Klare Nacht#.", "Clear night#.")
             }
         }
         val fresh = pool.filter { it !in recent }.ifEmpty { pool }
