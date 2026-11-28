@@ -100,4 +100,4 @@ Dafür brauchst du Python 3, [ffmpeg](https://ffmpeg.org) und Microsoft Edge:
 
 - Lumen steht in keiner Verbindung zu XGIMI, Google oder der ESA. Benutzung auf eigene Verantwortung; `restore.ps1` stellt den ursprünglichen Startbildschirm wieder her.
 - Weltraumvideos: ESA/Webb und ESA/Hubble, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); der vollständige Bildnachweis steht im Showcase. Wetterdaten: [Open-Meteo](https://open-meteo.com), CC BY 4.0.
-- Der Code steht unter der Lizenz in [`LICENSE`](LICENSE).
+- Der Code steht unter der [MIT-Lizenz](LICENSE).
